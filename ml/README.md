@@ -27,11 +27,15 @@ Sharanga access is arranged through a faculty advisor. See the [account instruct
 
 Create a separate TripTraceAI workspace with private permissions. [Home storage](https://sharanga.hpc.bits-hyderabad.ac.in/docs/faq/storage/) has a 40 GiB quota; scratch is temporary and files are purged after 15 days without modification. Keep backups outside scratch. Downloading and file transfers can use the login node; data preparation, CUDA checks, training and evaluation run through Slurm.
 
-From a repository checkout on shared storage:
+The virtual environments' Python interpreter must also live on shared storage. A Python installation under a compute node's `/usr/bin` may be absent on GPU nodes, even when the environment directory itself is shared. Install managed Python into the private project workspace and require its use. Stage the Linux `uv` executable on shared storage too if the login node's installation is unavailable on compute nodes.
+
+From a repository checkout on shared storage, choose a private shared tools path:
 
 ```sh
-uv sync --project data --frozen --python 3.12
-uv sync --project ml --frozen --python 3.12
+export UV_PYTHON_INSTALL_DIR=/absolute/path/to/private/shared/tools/python
+uv python install --no-bin 3.12
+uv sync --project data --frozen --managed-python --python 3.12
+uv sync --project ml --frozen --managed-python --python 3.12
 ```
 
 The ML lockfile selects PyTorch 2.15.0 with CUDA 13 dependencies on Linux. Check the allocated node's driver before installing or launching. CUDA 13 normally needs driver branch 580 or newer, and its builds do not support Volta/V100. An older CUDA module does not replace the runtime bundled with PyTorch. If the cluster requires a different build, resolve and record a compatible project environment before training; do not change another project's shared installation. See NVIDIA's [driver compatibility table](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html).
