@@ -46,10 +46,13 @@ const request = async (baseUrl, url, options) => {
 
 /** @param {string} baseUrl @returns {Promise<any>} */
 const submitDriverDemoClaim = async (baseUrl) => {
+  const formData = new FormData();
+  formData.set("tripId", "TRIP-1001");
+  formData.set("description", "Synthetic black bag");
+  formData.set("language", "en");
   const { response, payload } = await request(baseUrl, "/v1/mock/claims", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ tripId: "TRIP-1001", description: "Synthetic black bag" }),
+    body: formData,
   });
   if (!response.ok || payload.status !== "driver_alerted") throw new Error("Passenger report did not create the driver-alert case state.");
   if ("detectedItem" in payload || "claim" in payload || "alerts" in payload) throw new Error("Passenger response leaked driver-only evidence.");
