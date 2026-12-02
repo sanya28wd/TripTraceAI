@@ -21,3 +21,23 @@ api/storage/
 
 # Local demo video source (58 MB). The compressed copy lives in web/assets/media/.
 /demo-video.mp4
+
+# Dataset tooling environment and local review images.
+data/.venv/
+data/scripts/__pycache__/
+data/review/
+
+# Reviewed manifests and numeric annotations; no image bytes.
+!data/labels/leftincar-v1/
+!data/labels/leftincar-v1/**
+!data/labels/leftincar-v1-card-review.csv
+!data/labels/leftincar-v1-card-splits/
+data/labels/leftincar-v1-card-splits/*
+!data/labels/leftincar-v1-card-splits/category-map.json
+!data/labels/leftincar-v1-card-splits/train.json
+!data/labels/leftincar-v1-card-splits/validation.json
+
+# Detector training environments, checkpoints, and logs.
+ml/.venv/
+ml/runs/
+ml/scripts/__pycache__/
