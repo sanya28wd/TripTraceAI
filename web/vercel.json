@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "cleanUrls": false,
+  "trailingSlash": true,
+  "rewrites": [
+    { "source": "/signin/", "destination": "/signin.html" },
+    { "source": "/passenger/", "destination": "/passenger.html" },
+    { "source": "/driver/", "destination": "/driver.html" },
+    { "source": "/results/", "destination": "/results.html" }
+  ]
+}
