@@ -17,6 +17,22 @@ uv sync --project data --frozen
 uv sync --project ml --frozen
 ```
 
+Select Python 3.12 explicitly with `uv sync --project data --frozen --python 3.12` and `uv sync --project ml --frozen --python 3.12` if the login environment's Python is outside the ML project's supported range. Student access is arranged through a faculty advisor; see Sharanga's [account instructions](https://sharanga.hpc.bits-hyderabad.ac.in/docs/faq/accounts/).
+
+The ML lockfile resolves PyTorch 2.15.0 and CUDA 13 dependencies on Linux. Start by checking access to `gpu_a100_8` or `gpu_h100_4`, which are listed in the [current CUDA FAQ](https://sharanga.hpc.bits-hyderabad.ac.in/docs/faq/software/cuda/). Do not use this environment unchanged on a V100: CUDA 13 removes compilation support for Volta. CUDA 13 normally requires a driver from branch 580 or newer; verify the allocated node with `nvidia-smi` and an actual PyTorch CUDA operation. See NVIDIA's [architecture guidance](https://developer.nvidia.com/blog/navigating-gpu-architecture-support-a-guide-for-nvidia-cuda-developers/) and [driver compatibility table](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html). Loading an older CUDA module does not replace the CUDA runtime installed by the locked Python environment.
+
+After setting `GPU_PARTITION` to an accessible partition, run this short allocation from the repository root before submitting training:
+
+```sh
+srun --partition="$GPU_PARTITION" --nodes=1 --ntasks=1 --cpus-per-task=4 \
+  --mem=4G --time=00:05:00 --gres=gpu:1 nvidia-smi
+srun --partition="$GPU_PARTITION" --nodes=1 --ntasks=1 --cpus-per-task=4 \
+  --mem=4G --time=00:05:00 --gres=gpu:1 \
+  ml/.venv/bin/python -c 'import torch; print(torch.__version__, torch.version.cuda, torch.cuda.get_arch_list()); assert torch.cuda.device_count() == 1; print(torch.cuda.get_device_name(0)); x = torch.ones((32, 32), device="cuda"); print((x @ x).sum().item()); torch.cuda.synchronize()'
+```
+
+Both commands must succeed. They execute on allocated GPU nodes, not the login node. Use shared storage for the environment and dataset. Check the [storage policy](https://sharanga.hpc.bits-hyderabad.ac.in/docs/faq/storage/) before staging: home has a 40 GiB quota and scratch files are purged after 15 days without modification. Keep checkpoints backed up outside scratch.
+
 Download the official pretrained Small checkpoint to private shared storage before submitting (compute-node internet access is not assumed):
 
 ```sh
@@ -39,9 +55,19 @@ sbatch --partition=CPU_PARTITION ml/slurm/prepare.sbatch /absolute/path/to/sourc
 Wait for successful preparation before submitting training. It builds 543 train and 105 validation images and checks source hashes and capture-group separation. To submit the GPU smoke run:
 
 ```sh
-sbatch --test-only --partition=GPU_PARTITION ml/slurm/train.sbatch /absolute/path/to/new-dataset /absolute/path/to/new-output /absolute/path/to/rf-detr-small.pth
-sbatch --partition=GPU_PARTITION ml/slurm/train.sbatch /absolute/path/to/new-dataset /absolute/path/to/new-output /absolute/path/to/rf-detr-small.pth
+sbatch --test-only --partition=GPU_PARTITION ml/slurm/train.sbatch /absolute/path/to/new-dataset /absolute/path/to/new-output /absolute/path/to/rf-detr-small.pth 3 2 4 2 42
+sbatch --partition=GPU_PARTITION ml/slurm/train.sbatch /absolute/path/to/new-dataset /absolute/path/to/new-output /absolute/path/to/rf-detr-small.pth 3 2 4 2 42
 ```
+
+The five trailing arguments are epochs, batch size, gradient accumulation steps, data-loader workers and seed. After the smoke run succeeds, use its measured epoch time to choose a main-run budget. For example, 50 epochs is an initial experiment, not an established optimum:
+
+```sh
+sbatch --partition=GPU_PARTITION --time=11:30:00 ml/slurm/train.sbatch \
+  /absolute/path/to/new-dataset /absolute/path/to/new-main-output \
+  /absolute/path/to/rf-detr-small.pth 50 2 4 2 42
+```
+
+Use this budget only if the measured runtime, including validation and checkpoint writes, fits the allocation. The main run starts from the official pretrained weights in a new output directory. The repository trainer has no resume option; do not expect a timed-out run to continue automatically. Add and validate full-state resume support before scheduling an experiment expected to exceed one allocation. RF-DETR supports resuming from full `checkpoint_*.ckpt` files, but its inference weights are not equivalent to those training-state checkpoints.
 
 The GPU job requests one GPU, four CPU cores, 24 GB host RAM and four hours; adjust after measuring usage. Sharanga's published GPU limit is 12 hours. Slurm sets `CUDA_VISIBLE_DEVICES`; do not overwrite it. The job validates image and label hashes, requires exactly one visible CUDA GPU, trains at 512 pixels, validates each epoch and saves checkpoints plus run metadata. The locked PyTorch/CUDA build must be compatible with the actual node driver; a CUDA failure needs an administrator-compatible environment, not a silent CPU fallback.
 
@@ -61,18 +87,18 @@ A later experiment can use a vision-language model on privacy-approved image cro
 | `data/scripts/build_leftincar_splits.py` | Historical card-aware builder. Also provides shared grouping, copying and split checks used by the card-free builder. See `data/labels/leftincar.md` for the historical rebuild command. | Historical card-aware manifests and local YOLO files when invoked directly. |
 | `ml/slurm/prepare.sbatch SOURCE OUTPUT` | Schedules the card-free builder with one task, four cores, 8 GB RAM and a one-hour limit. | Dataset plus job-specific stdout and stderr. |
 | `ml/scripts/train_detector.py` | Verifies split sizes and file hashes, creates links in RF-DETR's expected YOLO layout, then fine-tunes RF-DETR Small using PyTorch and a local pretrained checkpoint. | Checkpoints, validation metrics and run provenance in the requested output directory. |
-| `ml/slurm/train.sbatch DATASET OUTPUT WEIGHTS` | Runs the trainer with the single-GPU baseline values below. | Training directory plus job-specific stdout and stderr. |
+| `ml/slurm/train.sbatch DATASET OUTPUT WEIGHTS EPOCHS BATCH_SIZE GRAD_ACCUM_STEPS WORKERS SEED` | Runs the trainer with explicit single-GPU training parameters. | Training directory plus job-specific stdout and stderr. |
 
 | Parameter | Baseline value | How to tune |
 | --- | --- | --- |
-| `--epochs` | 3 | Increase after reviewing validation trends. |
+| `--epochs` | 3 for smoke; 50 as an initial main-run experiment | Choose a budget after measuring runtime and review validation trends. |
 | `--batch-size`, `--grad-accum-steps` | 2, 4 | Effective batch size is 8 on one GPU. For GPU memory pressure, try 1 and 8. |
 | `--workers` | 2 | Tune within the CPU allocation. Compare GPU utilization and loader throughput before increasing. |
 | `--seed` | 42 | Keep fixed for paired comparisons, then repeat promising runs with additional seeds. |
 | Input size | 512 px, fixed in the trainer | Treat larger inputs as a separate experiment and record latency and memory. |
 | Learning rate and augmentation | RF-DETR 1.9.4 defaults | Inspect `training_config.json` before changing settings. |
 
-The Python CLI requires explicit arguments. The table records the values passed by the Slurm wrapper. The baseline selects checkpoints using development validation and writes a periodic checkpoint every epoch.
+The Python CLI and Slurm wrapper require explicit arguments. The table records the example values above. The baseline selects checkpoints using development validation and writes a periodic checkpoint every epoch.
 
 ## Local execution and evaluation
 
