@@ -39,6 +39,12 @@ def frozen_rows(name: str) -> list[FrozenRow]:
     return cast(list[FrozenRow], json.loads((FROZEN / f"{name}.json").read_text()))
 
 
+def development_splits(rows: list[FrozenRow]) -> tuple[list[FrozenRow], list[FrozenRow]]:
+    train: list[FrozenRow] = [row for row in rows if row["review"]["group"] not in VALIDATION_GROUPS]
+    validation: list[FrozenRow] = [row for row in rows if row["review"]["group"] in VALIDATION_GROUPS]
+    return train, validation
+
+
 def accepted_cards(path: Path, candidates: list[FrozenRow]) -> list[FrozenRow]:
     expected: set[str] = {row["source"]["image"] for row in candidates}
     decisions: dict[str, str] = {}
@@ -117,8 +123,7 @@ def publish(source: Path, review: Path, manifests: Path, local: Path) -> None:
         and any(box["class_id"] == CARD_CLASS_ID for box in row["source"]["boxes"])
     ]
     development: list[FrozenRow] = frozen_rows("development") + accepted_cards(review, candidates)
-    train: list[FrozenRow] = [row for row in development if row["review"]["group"] not in VALIDATION_GROUPS]
-    validation: list[FrozenRow] = [row for row in development if row["review"]["group"] in VALIDATION_GROUPS]
+    train, validation = development_splits(development)
     verify_partitions({"train": train, "validation": validation, "held_out": holdout})
 
     manifests.parent.mkdir(parents=True, exist_ok=True)

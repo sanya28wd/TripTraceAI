@@ -76,7 +76,27 @@ of baseline main `0c3db05bc222eedcd136feced39ead88150a6384`. These existing A/C
 issues remain outside this change. Independent code review identified the
 missing ratio guard; the guard and a rejection smoke check are now present.
 
-## Card-aware development splits
+## Current development splits without cards
+
+Use `data/development/leftincar-v1-no-card/data.yaml` for the next detector run.
+The dataset uses the 648 reviewed v1 development images and excludes the 40
+card-annotated frames used in the earlier benchmark. Training has 543 images
+from sessions 01, 02, 05, and 07. Validation has 105 from sessions 03 and 04.
+They include 15 and 7 source negatives, respectively.
+
+The builder writes a nine-class YOLO configuration and renumbers the local
+labels to IDs 0–8. For example, suitcase moves from source ID 3 to local ID 2.
+Box coordinates are preserved. `source-to-local-class-id.json` records the
+mapping needed to score the unchanged 155-image frozen test set later. The
+output also contains train and validation manifests with image and label hashes.
+
+```sh
+uv run --project data --frozen python data/scripts/build_card_free_leftincar.py \
+  /Users/tacticalcamel/Downloads/leftincar-data \
+  data/development/leftincar-v1-no-card
+```
+
+## Historical card-aware benchmark splits
 
 `leftincar-v1-card-splits/` adds the broad, sensitive `card` category (source YOLO
 class 2) for local detector work. Each annotation retains its source class ID
