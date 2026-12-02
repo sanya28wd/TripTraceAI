@@ -100,18 +100,29 @@ def infer_category(model: Qwen3VLForConditionalGeneration, processor: Qwen3VLPro
 
 
 def review_reasons(box: list[int], context: Category, crop: Category) -> list[str]:
+    """Distinguish incomplete visibility from uncertainty about an object's identity."""
     reasons: list[str] = ["unverified_model_category"]
     if context["label"] != crop["label"]:
         reasons.append("context_crop_disagree")
     if min(box[2] - box[0], box[3] - box[1]) < 12:
         reasons.append("tiny_source_object")
-    if context["visibility"] != "clear" or crop["visibility"] != "clear":
-        reasons.append("occlusion_or_uncertainty")
+    if context["visibility"] == "partial" or crop["visibility"] == "partial":
+        reasons.append("partially_visible_object")
+    if context["visibility"] == "uncertain" or crop["visibility"] == "uncertain":
+        reasons.append("uncertain_object_identity")
     if context["label"] in {"unknown", "other_portable_item"} or crop["label"] in {"unknown", "other_portable_item"}:
         reasons.append("unknown_or_outside_detector_classes")
     if context["label"] == "clothing" or crop["label"] == "clothing":
         reasons.append("check_loose_versus_worn_clothing")
     return reasons
+
+
+def candidate_label(box: list[int], context: Category, crop: Category) -> str | None:
+    """Retain matching, identifiable partial objects as unverified review candidates."""
+    nonblocking: set[str] = {"unverified_model_category", "partially_visible_object"}
+    if set(review_reasons(box, context, crop)) <= nonblocking:
+        return context["label"]
+    return None
 
 
 def save_sheets(output: Path, records: list[Classification]) -> None:
@@ -194,7 +205,7 @@ def run(dataset: Path, output: Path, model_path: Path, config_path: Path) -> Non
                 crop_category: Category = infer_category(model, processor, crop, crop_prompt, config,
                     output / "raw" / f"{object_id}-crop.json")
                 reasons: list[str] = review_reasons(box["xyxy"], context_category, crop_category)
-                label: str | None = context_category["label"] if len(reasons) == 1 else None
+                label: str | None = candidate_label(box["xyxy"], context_category, crop_category)
                 record: Classification = {"object_id": object_id, "image": row["image"], "source_sha256": row["sha256"],
                     "capture_group": row["capture_group"], "source_scene_id": row["source_scene_id"],
                     "source_box_index": box_index, "source_xyxy": list(box["xyxy"]), "context_prediction": context_category,
