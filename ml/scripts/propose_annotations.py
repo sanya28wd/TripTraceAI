@@ -43,6 +43,7 @@ class ClassSpec(TypedDict):
 class Configuration(TypedDict):
     model_id: str
     revision: str
+    model_sha256: str
     threshold: float
     nms_iou: float
     batch_size: int
@@ -228,12 +229,15 @@ def run(dataset: Path, manifest: Path, output: Path, model_path: Path, config_pa
     provenance: dict[str, str] = cast(dict[str, str], json.loads((model_path / "source.json").read_text()))
     if provenance != {"model_id": config["model_id"], "revision": config["revision"]}:
         raise ValueError(f"Model provenance differs from configuration: {model_path}")
+    model_hash: str = digest(model_path / "model.safetensors")
+    if model_hash != config["model_sha256"]:
+        raise ValueError(f"Model SHA-256 mismatch: {model_path}; expected {config['model_sha256']}, got {model_hash}")
     output.mkdir(parents=True, exist_ok=False)
     (output / "previews").mkdir()
     (output / "requested-config.json").write_bytes(config_path.read_bytes())
     metadata: dict[str, object] = {"status": "inference_started", "training_authorized": False,
         "dataset": str(dataset), "manifest_sha256": digest(manifest), "images": len(source),
-        "model": provenance, "model_sha256": digest(model_path / "model.safetensors"),
+        "model": provenance, "model_sha256": model_hash,
         "script_sha256": digest(Path(__file__)),
         "slurm_job_id": os.environ["SLURM_JOB_ID"], "gpu": torch.cuda.get_device_name(0),
         "versions": {name: version(name) for name in ("torch", "torchvision", "transformers", "Pillow")}}
