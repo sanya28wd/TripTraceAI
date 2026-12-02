@@ -1961,11 +1961,15 @@ name = "triptrace-detector-training"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "pyyaml" },
     { name = "rfdetr", extra = ["train"] },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "rfdetr", extras = ["train"], specifier = "==1.9.4" }]
+requires-dist = [
+    { name = "pyyaml", specifier = "==6.0.4" },
+    { name = "rfdetr", extras = ["train"], specifier = "==1.9.4" },
+]
 
 [[package]]
 name = "triton"
