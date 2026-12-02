@@ -3,7 +3,8 @@
 All outputs are unverified pseudo-labels. No training labels, approved negatives
 or train/validation splits are produced. The filename occupancy values are used
 only in the source manifest, never in the model prompt. Every source is examined
-as a full image and four overlapping crops; coordinates map back to source pixels.
+as a full image and four overlapping crops enlarged to the full-frame input size;
+coordinates map back to source pixels. Enlargement adds no new visual evidence.
 Crop agreement is a triage signal, not an independent accuracy measurement.
 Raw model responses and all view evidence stay alongside the merged suggestions.
 Malformed or truncated model output aborts the pilot instead of dropping images.
@@ -105,7 +106,8 @@ def parse_inventory(raw: str, labels: list[str], context: str) -> Inventory:
     for item in value["objects"]:
         if not isinstance(item, dict) or set(item) != {"label", "description", "color", "features", "bbox_2d", "visibility"}:
             raise ValueError(f"{context}: unexpected object schema: {item}")
-        if item["label"] not in labels or item["visibility"] not in {"clear", "partial", "uncertain"}:
+        if (not isinstance(item["label"], str) or item["label"] not in labels
+                or not isinstance(item["visibility"], str) or item["visibility"] not in {"clear", "partial", "uncertain"}):
             raise ValueError(f"{context}: unsupported label or visibility: {item}")
         if (not isinstance(item["description"], str) or not item["description"].strip()
                 or (item["color"] is not None and not isinstance(item["color"], str))
@@ -255,7 +257,8 @@ def run(dataset: Path, manifest: Path, output: Path, model_path: Path, config_pa
     metadata: dict[str, object] = {"status": "pilot_started", "model": provenance, "manifest_sha256": digest(manifest),
         "script_sha256": digest(Path(__file__)), "images": len(rows), "views_per_image": 5,
         "slurm_job_id": os.environ["SLURM_JOB_ID"], "gpu": torch.cuda.get_device_name(0),
-        "training_authorized": False, "segmentation": "not_run; SAM3 requires gated model access",
+        "training_authorized": False, "crop_resize": "bicubic to full-frame input dimensions; no new detail recovered",
+        "segmentation": "not_run; SAM3 requires gated model access",
         "versions": {name: version(name) for name in ("torch", "transformers", "Pillow")}}
     (output / "run-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
     processor: Qwen3VLProcessor = Qwen3VLProcessor.from_pretrained(model_path, local_files_only=True)
@@ -270,7 +273,8 @@ def run(dataset: Path, manifest: Path, output: Path, model_path: Path, config_pa
                 raise ValueError(f"Image dimensions differ from manifest: {row['image']}")
             evidence: list[ViewEvidence] = []
             for view, bounds in image_views(image.width, image.height):
-                inventory: Inventory = infer_inventory(model, processor, image.crop(bounds), config,
+                zoom: Image.Image = image.crop(bounds).resize(image.size, Image.Resampling.BICUBIC)
+                inventory: Inventory = infer_inventory(model, processor, zoom, config,
                     output / "raw" / f"{index:02}-{view}.json")
                 evidence.append({"view": view, "crop_xyxy": list(bounds), "inventory": inventory})
                 print(json.dumps({"event": "vlm_view_complete", "image_index": index, "view": view,
