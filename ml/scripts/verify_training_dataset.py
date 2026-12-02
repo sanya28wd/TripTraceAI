@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from train_detector import verify_dataset
+from training_dataset import verify_dataset
 
 
 def main() -> None:

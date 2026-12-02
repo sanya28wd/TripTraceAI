@@ -9,7 +9,8 @@ from typing import cast
 
 import torch
 
-from train_detector import digest, load_configuration, require_cuda, train_model, verify_dataset
+from train_detector import load_configuration, require_cuda, train_model
+from training_dataset import digest, verify_dataset
 
 
 def main() -> None:
@@ -26,6 +27,8 @@ def main() -> None:
         raise ValueError(f"RF-DETR or PyTorch version changed for run {output}; restore the recorded environment")
     if digest(Path(__file__).with_name("train_detector.py")) != metadata["trainer_sha256"]:
         raise ValueError(f"Trainer source changed for run {output}; restore the recorded trainer before resuming")
+    if digest(Path(__file__).with_name("training_dataset.py")) != metadata["dataset_tools_sha256"]:
+        raise ValueError(f"Dataset verification source changed for run {output}; restore the recorded source before resuming")
     dataset: Path = Path(cast(str, metadata["dataset"])).resolve(strict=True)
     weights: Path = Path(cast(str, metadata["weights"])).resolve(strict=True)
     configuration_path: Path = output / "requested-config.json"
