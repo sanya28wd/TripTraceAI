@@ -102,7 +102,7 @@ Require successful training, validation, readable checkpoints and metrics before
 
 ## Main experiment and resume
 
-After the smoke run passes, estimate total time including validation and checkpoint writes. The Slurm wrapper requests one GPU, eight CPU cores and 32 GiB host memory. Use up to 11 hours 30 minutes for the main allocation:
+After the smoke run passes, estimate total time including validation and checkpoint writes. The Slurm wrapper requests one GPU, four CPU cores and 32 GiB host memory, with two data-loader workers. Sharanga's H200 submission policy allows at most four CPU cores per GPU. Use up to 11 hours 30 minutes for the main allocation:
 
 ```sh
 sbatch --partition=gpu_h100_4 --time=11:30:00 ml/slurm/train.sbatch \

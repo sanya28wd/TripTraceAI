@@ -2,7 +2,7 @@
 #SBATCH --job-name=triptrace-resume
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=8
+#SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
 #SBATCH --time=11:30:00
 #SBATCH --gres=gpu:1
