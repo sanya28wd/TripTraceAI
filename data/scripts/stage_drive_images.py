@@ -15,7 +15,7 @@ import urllib.request
 from collections import Counter
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import Literal, TypedDict, cast
 
 from PIL import Image
 
@@ -48,6 +48,34 @@ class ImageRecord(TypedDict):
     original_split: str
     scene_id: int
     filename_seat_labels: list[int]
+
+
+class PendingAnnotation(TypedDict):
+    image: str
+    sha256: str
+    capture_group: str
+    source_scene_id: int
+    filename_seat_labels: list[int]
+    annotation_status: Literal["pending_review"]
+    boxes: None
+    split_assignment: Literal["unassigned"]
+    privacy_review: Literal["pending"]
+
+
+class AuditReport(TypedDict):
+    source_folder: str
+    files: int
+    bytes: int
+    capture_groups: dict[str, int]
+    image_sizes: dict[str, int]
+    filename_seat_label_counts: dict[str, int]
+    images_with_filename_label_4: int
+    byte_duplicate_groups: list[list[str]]
+    pixel_duplicate_groups: list[list[str]]
+    source_license_status: str
+    detector_annotations: str
+    training_authorized: bool
+    status: str
 
 
 def inspect_image(path: Path, item: DriveFile) -> ImageRecord:
@@ -108,11 +136,11 @@ def download_file(item: DriveFile, destination: Path) -> ImageRecord:
     raise RuntimeError(f"Download did not return a result for Drive file {item['id']}")
 
 
-def duplicate_groups(records: list[ImageRecord], key: str) -> list[list[str]]:
+def duplicate_groups(records: list[ImageRecord], key: Literal["sha256", "rgb_sha256"]) -> list[list[str]]:
     """Return groups sharing a byte or decoded-pixel digest."""
     groups: dict[str, list[str]] = {}
     for record in records:
-        value: str = cast(str, record[key])
+        value: str = record[key]
         groups.setdefault(value, []).append(record["image"])
     return sorted(sorted(names) for names in groups.values() if len(names) > 1)
 
@@ -156,12 +184,12 @@ def stage(manifest_path: Path, output: Path, workers: int) -> None:
         executor.shutdown(wait=True, cancel_futures=True)
     ordered: list[ImageRecord] = sorted(records, key=lambda record: record["image"])
     (output / "image-manifest.json").write_text(json.dumps(ordered, indent=2) + "\n")
-    queue: list[dict[str, object]] = [{"image": record["image"], "sha256": record["sha256"],
+    queue: list[PendingAnnotation] = [{"image": record["image"], "sha256": record["sha256"],
         "capture_group": record["capture_group"], "source_scene_id": record["scene_id"],
         "filename_seat_labels": record["filename_seat_labels"], "annotation_status": "pending_review",
         "boxes": None, "split_assignment": "unassigned", "privacy_review": "pending"} for record in ordered]
     (output / "annotation-queue.jsonl").write_text("".join(json.dumps(row) + "\n" for row in queue))
-    report: dict[str, object] = {"source_folder": manifest["source_folder"], "files": len(ordered),
+    report: AuditReport = {"source_folder": manifest["source_folder"], "files": len(ordered),
         "bytes": sum(record["bytes"] for record in ordered),
         "capture_groups": dict(Counter(record["capture_group"] for record in ordered)),
         "image_sizes": dict(Counter(f"{record['width']}x{record['height']}" for record in ordered)),
@@ -174,8 +202,8 @@ def stage(manifest_path: Path, output: Path, workers: int) -> None:
         "training_authorized": False, "status": "downloaded_and_verified; annotation_pending"}
     (output / "audit.json").write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps({"event": "staging_complete", "files": len(ordered), "bytes": report["bytes"],
-                      "byte_duplicate_groups": len(cast(list[list[str]], report["byte_duplicate_groups"])),
-                      "pixel_duplicate_groups": len(cast(list[list[str]], report["pixel_duplicate_groups"])),
+                      "byte_duplicate_groups": len(report["byte_duplicate_groups"]),
+                      "pixel_duplicate_groups": len(report["pixel_duplicate_groups"]),
                       "training_authorized": False}), flush=True)
 
 
