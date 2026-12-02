@@ -1,0 +1,18 @@
+{
+  "model_id": "IDEA-Research/grounding-dino-base",
+  "revision": "12bdfa3120f3e7ec7b434d90674b3396eccf88eb",
+  "threshold": 0.2,
+  "nms_iou": 0.5,
+  "batch_size": 4,
+  "classes": [
+    {"name": "smartphone", "prompt": "mobile phone"},
+    {"name": "laptop", "prompt": "laptop"},
+    {"name": "suitcase", "prompt": "suitcase"},
+    {"name": "wallet", "prompt": "wallet"},
+    {"name": "backpack", "prompt": "backpack"},
+    {"name": "clothing", "prompt": "clothing"},
+    {"name": "keys", "prompt": "keys"},
+    {"name": "glasses", "prompt": "eyeglasses"},
+    {"name": "handbag", "prompt": "handbag"}
+  ]
+}
