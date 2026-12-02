@@ -8,7 +8,6 @@ import argparse
 import json
 import math
 import platform
-import subprocess
 from importlib.metadata import version
 from pathlib import Path
 from typing import cast
@@ -18,6 +17,21 @@ from rfdetr import RFDETRSmall
 from rfdetr.config import TrainConfig
 
 from training_dataset import create_training_layout, digest, verify_dataset
+
+
+def git_revision(repo: Path) -> str:
+    """Read the checked-out commit from .git; compute nodes may forbid running git itself."""
+    head: str = (repo / ".git" / "HEAD").read_text().strip()
+    if not head.startswith("ref: "):
+        return head
+    reference: str = head.removeprefix("ref: ")
+    loose: Path = repo / ".git" / reference
+    if loose.is_file():
+        return loose.read_text().strip()
+    for line in (repo / ".git" / "packed-refs").read_text().splitlines():
+        if line.endswith(" " + reference):
+            return line.split()[0]
+    raise ValueError(f"Cannot resolve git reference {reference} in {repo}")
 
 
 def load_configuration(path: Path, output: Path) -> tuple[int, TrainConfig]:
@@ -93,11 +107,12 @@ def main() -> None:
         raise ValueError(f"Pretrained weights are not a file: {weights}")
     require_cuda()
     repo: Path = Path(__file__).resolve().parents[2]
-    revision: str = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
-    status: str = subprocess.run(["git", "status", "--porcelain"], cwd=repo, check=True, capture_output=True, text=True).stdout
+    revision: str = git_revision(repo)
     output.mkdir(parents=True)
     metadata: dict[str, object] = {
-        "git_revision": revision, "git_status_porcelain": status, "python": platform.python_version(),
+        "git_revision": revision,
+        "git_status_porcelain": "not checked; compute nodes may forbid git, so trainer and dataset tool hashes are recorded",
+        "python": platform.python_version(),
         "rfdetr": version("rfdetr"), "torch": torch.__version__, "cuda_runtime": torch.version.cuda,
         "gpu": torch.cuda.get_device_name(0), "dataset_sha256": hashes,
         "dataset": str(dataset), "weights": str(weights), "resolution": resolution,
