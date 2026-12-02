@@ -78,7 +78,7 @@ Submit all commands from the repository root, using absolute shared paths. A new
 sbatch --partition=compute ml/slurm/prepare.sbatch /absolute/path/to/source /absolute/path/to/new-dataset
 ```
 
-Wait for preparation to succeed. It remaps the nine retained classes to IDs 0–8, checks source hashes and capture-group separation, and retains no-item images. The trainer verifies image and label bytes, class mapping, normalized boxes and training/validation separation again.
+Wait for preparation to succeed. It remaps the nine retained classes to IDs 0–8, checks source hashes and capture-group separation, and retains no-item images. The trainer verifies image and label bytes, class mapping, normalized boxes and training/validation separation again. Dataset and run output must share a filesystem: the trainer creates a hard-linked RF-DETR layout with valid YAML paths inside the run directory, so images need no duplicate storage and the library need not use its legacy path fallback. Treat the linked dataset files as immutable.
 
 Inspect the actual GPU driver inside an allocation:
 

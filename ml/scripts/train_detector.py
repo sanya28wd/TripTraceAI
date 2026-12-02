@@ -134,6 +134,22 @@ def train_model(weights: Path, resolution: int, configuration: TrainConfig, chec
     model.train(**configuration.model_dump(exclude={"resume"}), resume=str(checkpoint) if checkpoint is not None else None)
 
 
+def create_training_layout(dataset: Path, output: Path) -> Path:
+    """Create RF-DETR's layout with hard links and explicit paths inside its root."""
+    if dataset.stat().st_dev != output.stat().st_dev:
+        raise ValueError("Dataset and output must share a filesystem for the RF-DETR hard-link layout")
+    layout: Path = output / "dataset-layout"
+    for split in ("train", "val"):
+        for kind in ("images", "labels"):
+            destination: Path = layout / split / kind
+            destination.mkdir(parents=True)
+            for source in sorted((dataset / kind / split).iterdir()):
+                (destination / source.name).hardlink_to(source)
+    schema: dict[str, object] = cast(dict[str, object], yaml.safe_load((dataset / "data.yaml").read_text()))
+    (layout / "data.yaml").write_text(yaml.safe_dump({**schema, "train": "train/images", "val": "val/images"}, sort_keys=False))
+    return layout
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", required=True, type=Path)
@@ -175,13 +191,7 @@ def main() -> None:
     }
     (output / "run-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
     (output / "requested-config.json").write_text(config_path.read_text())
-    # RF-DETR 1.9.4's class detection requires train/images and val/images.
-    layout: Path = output / "dataset-layout"
-    for split in ("train", "val"):
-        (layout / split).mkdir(parents=True)
-        for kind in ("images", "labels"):
-            (layout / split / kind).symlink_to(dataset / kind / split, target_is_directory=True)
-    (layout / "data.yaml").write_text((dataset / "data.yaml").read_text())
+    create_training_layout(dataset, output)
     train_model(weights, resolution, configuration, None)
 
 
