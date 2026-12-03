@@ -84,14 +84,15 @@ const publicImage = ({ storageKey, redactionStatus, ...image }) => image;
  * @param {string} caseId
  * @param {string} reason
  * @param {Date} now
+ * @param {(stored: import("./cases-repo").StoredCase, error: PrivacyBlockedError) => boolean} decideReview
  * @returns {void}
  */
-const recordPrivacyBlock = (db, caseId, reason, now) => {
+const recordPrivacyBlock = (db, caseId, reason, now, decideReview) => {
   const occurredAt = now.toISOString();
   withTransaction(db, () => {
     const current = getCase(db, caseId);
     if (current === null) throw new CaseNotFoundError(caseId);
-    const moveToReview = current.status === "detected";
+    const moveToReview = decideReview(current, new PrivacyBlockedError(reason));
     db.prepare("UPDATE cases SET privacy = 'failed', status = ?, updated_at = ? WHERE case_id = ?")
       .run(moveToReview ? "manual_review" : current.status, occurredAt, caseId);
     appendAuditEvent(db, {
@@ -116,20 +117,22 @@ const recordPrivacyBlock = (db, caseId, reason, now) => {
  * @param {string} dataDir
  * @param {{caseId: string, contentType: ImageContentType, bytes: Uint8Array}} upload
  * @param {Date} now
- * @param {import("./redaction-client").RedactImage} [redact] injectable for tests
+ * @param {import("./redaction-client").RedactImage} redact
+ * @param {(image: StoredImage) => void} publish Called inside the image transaction.
+ * @param {(stored: import("./cases-repo").StoredCase, error: PrivacyBlockedError) => boolean} decideReview Called inside the privacy-failure transaction.
  * @returns {Promise<StoredImage>}
  */
-const saveCaseImage = async (db, dataDir, { caseId, contentType, bytes }, now, redact = redactImage) => {
+const saveCaseImageTransaction = async (db, dataDir, { caseId, contentType, bytes }, now, redact, publish, decideReview) => {
   if (getCase(db, caseId) === null) throw new CaseNotFoundError(caseId);
 
   const outcome = await redact({ bytes, contentType });
   if (outcome.status !== "passed") {
-    recordPrivacyBlock(db, caseId, outcome.reason, now);
+    recordPrivacyBlock(db, caseId, outcome.reason, now, decideReview);
     throw new PrivacyBlockedError(outcome.reason);
   }
   // Defence in depth: do not store anything that is not a JPEG/PNG the gateway claims it is.
   if (!isImageContentType(outcome.contentType) || !bytesMatchContentType(outcome.bytes, outcome.contentType)) {
-    recordPrivacyBlock(db, caseId, "redaction_bad_response", now);
+    recordPrivacyBlock(db, caseId, "redaction_bad_response", now, decideReview);
     throw new PrivacyBlockedError("redaction_bad_response");
   }
   const { report } = outcome;
@@ -138,6 +141,7 @@ const saveCaseImage = async (db, dataDir, { caseId, contentType, bytes }, now, r
   const stored = await putObject(dataDir, outcome.bytes);
   const imageId = newImageId();
   const uploadedAt = now.toISOString();
+  const image = { imageId, caseId, contentType: storedContentType, sizeBytes: stored.sizeBytes, sha256: stored.sha256, uploadedAt, url: `/v1/images/${imageId}` };
   try {
     withTransaction(db, () => {
       if (getCase(db, caseId) === null) throw new CaseNotFoundError(caseId);
@@ -157,6 +161,7 @@ const saveCaseImage = async (db, dataDir, { caseId, contentType, bytes }, now, r
         note: "Redacted staged item image stored.",
         details: { imageId, contentType: storedContentType, sizeBytes: stored.sizeBytes, sha256: stored.sha256 },
       });
+      publish(image);
     });
   } catch (error) {
     try {
@@ -166,8 +171,12 @@ const saveCaseImage = async (db, dataDir, { caseId, contentType, bytes }, now, r
     }
     throw error;
   }
-  return { imageId, caseId, contentType: storedContentType, sizeBytes: stored.sizeBytes, sha256: stored.sha256, uploadedAt, url: `/v1/images/${imageId}` };
+  return image;
 };
+
+/** @type {(db: DatabaseSync, dataDir: string, upload: {caseId: string, contentType: ImageContentType, bytes: Uint8Array}, now: Date, redact?: import("./redaction-client").RedactImage) => Promise<StoredImage>} */
+const saveCaseImage = (db, dataDir, upload, now, redact = redactImage) =>
+  saveCaseImageTransaction(db, dataDir, upload, now, redact, () => {}, (stored) => stored.status === "detected");
 
 /**
  * The only way the API should look up an image to serve it: returns null unless redaction passed,
@@ -190,5 +199,5 @@ const listCaseImages = (db, caseId) => db
 
 module.exports = {
   bytesMatchContentType, CaseNotFoundError, getServableImage, imageContentTypes, isImageContentType,
-  listCaseImages, maxImageBytes, PrivacyBlockedError, saveCaseImage,
+  listCaseImages, maxImageBytes, PrivacyBlockedError, saveCaseImage, saveCaseImageTransaction,
 };

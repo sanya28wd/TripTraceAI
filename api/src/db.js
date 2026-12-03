@@ -49,6 +49,26 @@ CREATE TABLE IF NOT EXISTS audit_events (
   details_json  TEXT
 );
 CREATE INDEX IF NOT EXISTS audit_events_by_case ON audit_events(case_id, occurred_at);
+
+CREATE TABLE IF NOT EXISTS detection_results (
+  case_id      TEXT PRIMARY KEY REFERENCES cases(case_id),
+  image_id     TEXT NOT NULL UNIQUE REFERENCES images(image_id),
+  input_sha256 TEXT NOT NULL,
+  result_json  TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS driver_alerts (
+  alert_id    TEXT PRIMARY KEY,
+  case_id     TEXT NOT NULL UNIQUE REFERENCES cases(case_id),
+  driver_id   TEXT NOT NULL,
+  vehicle_id  TEXT NOT NULL,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  read_at     TEXT,
+  outcome     TEXT CHECK (outcome IN ('secure', 'no_item', 'ask_operations')),
+  item_json   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS driver_alerts_by_driver ON driver_alerts(driver_id, created_at);
 `;
 
 /**

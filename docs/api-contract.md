@@ -272,3 +272,25 @@ Existing images uploaded before the redaction integration are marked
 their original files remain physically present in storage until
 explicitly deleted. Back up and coordinate before cleaning up old
 storage files.
+
+## Opt-in simulated detection
+
+Set `TRIPTRACE_SIMULATED_DETECTION=1` to enable the persistent demo. Use the
+existing raw image upload on a case created with `sourceType: "detection"`.
+Successful uploads keep the normal `201` image response. The exact bytes of
+`web/assets/mock/black-bag-safe-crop.png` produce a candidate and
+`web/assets/mock/simulated-empty-seat.png` produce a no-item result. Redaction must
+approve the upload before a result is published. An unsupported fixture returns
+`422 unsupported_demo_fixture`.
+
+Reposting the same accepted bytes to the same case returns the original image.
+A different upload on a completed simulation returns `409 detection_conflict`.
+An unavailable privacy gateway returns `503 privacy_check_failed`. The eligible
+case can be retried explicitly. A privacy rejection keeps the existing
+manual-review route and creates no image or alert.
+
+`GET /v1/driver/demo-config` returns `{"inbox":"persistent"}` when enabled and
+`{"inbox":"mock"}` otherwise. Persistent alerts use the existing driver-safe
+response shape and acknowledgement/action semantics under `/v1/driver/alerts`.
+Only the approved synthetic item crop is shown. The persistent demo uses the
+server's existing demo driver and vehicle.

@@ -151,7 +151,21 @@ cd api
 npm run verify
 ```
 
-`npm run verify:real` also exists, but review its upload and hash assumptions before using it as a redaction integration check: successful image hashes and sizes now refer to the redacted bytes.
+Run the persistent API and simulation checks against a running privacy gateway:
+
+```sh
+REDACTION_URL=http://127.0.0.1:8100 npm --prefix api run verify:real
+```
+
+## Simulated detection demo
+
+Start the demo with `TRIPTRACE_SIMULATED_DETECTION=1 docker compose up --build -d`.
+Create a trip and a detection case, then submit one of the approved fixtures to
+the case image endpoint. The black-bag fixture creates an alert at
+`http://localhost:8080/driver/`. The empty-seat fixture closes the case without
+an alert. See the [API contract](docs/api-contract.md#opt-in-simulated-detection)
+for fixture paths and replay behavior. Start Compose without the setting to use
+the scripted mock inbox.
 
 ## Project contracts
 

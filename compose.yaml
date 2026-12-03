@@ -15,6 +15,7 @@ services:
     ports:
       - "8000:8000"
     environment:
+      TRIPTRACE_SIMULATED_DETECTION: ${TRIPTRACE_SIMULATED_DETECTION:-0}
       DATA_DIR: /app/storage
       REDACTION_URL: http://privacy:8100
     volumes:

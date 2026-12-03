@@ -20,9 +20,19 @@ const statusLabel = (status) => ({ new: "New", in_progress: "In progress", compl
 const requestJson = async (url, options) => {
   const response = await fetch(url, options);
   const payload = await response.json();
-  if (!response.ok) throw new Error(typeof payload.message === "string" ? payload.message : `HTTP ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(typeof payload.message === "string" ? payload.message : `HTTP ${response.status}`);
+    error.status = response.status;
+    throw error;
+  }
   return payload;
 };
+
+const alertEndpoint = requestJson("/v1/driver/demo-config").then(({ inbox }) => {
+  if (inbox === "persistent") return "/v1/driver/alerts";
+  if (inbox === "mock") return "/v1/mock/driver/alerts";
+  throw new Error("The driver inbox mode is unavailable.");
+});
 
 const setCounts = () => {
   const counts = { all: alerts.length, new: 0, in_progress: 0, completed: 0 };
@@ -63,7 +73,7 @@ const loadSession = async () => {
 };
 
 const loadAlerts = async () => {
-  const payload = await requestJson("/v1/mock/driver/alerts");
+  const payload = await requestJson(await alertEndpoint);
   alerts = payload.alerts;
   const unreadCount = alerts.filter((alert) => alert.readAt === null).length;
   showNewBanner(unreadCount);
@@ -92,8 +102,8 @@ const renderDetail = (alert) => {
 };
 
 const openAlert = async (alertId) => {
-  const alert = await requestJson(`/v1/mock/driver/alerts/${encodeURIComponent(alertId)}`);
-  if (alert.readAt === null) await requestJson(`/v1/mock/driver/alerts/${encodeURIComponent(alertId)}/read`, { method: "POST" });
+  const alert = await requestJson(`${await alertEndpoint}/${encodeURIComponent(alertId)}`);
+  if (alert.readAt === null) await requestJson(`${await alertEndpoint}/${encodeURIComponent(alertId)}/read`, { method: "POST" });
   await loadAlerts();
   const updatedAlert = alerts.find((candidate) => candidate.alertId === alertId);
   if (updatedAlert === undefined) throw new Error("The selected alert is no longer available.");
@@ -103,13 +113,24 @@ const openAlert = async (alertId) => {
 const runAction = async (action) => {
   if (selectedAlertId === null) throw new Error("Open an alert before recording an action.");
   detailActions.querySelectorAll("button").forEach((button) => { button.disabled = true; });
-  const alert = await requestJson(`/v1/mock/driver/alerts/${encodeURIComponent(selectedAlertId)}/actions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action }),
-  });
-  await loadAlerts();
-  renderDetail(alert);
+  try {
+    const url = `${await alertEndpoint}/${encodeURIComponent(selectedAlertId)}`;
+    let alert;
+    try {
+      alert = await requestJson(`${url}/actions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+    } catch (error) {
+      if (error.status !== 409) throw error;
+      alert = await requestJson(url);
+    }
+    await loadAlerts();
+    if (selectedAlertId === alert.alertId) renderDetail(alert);
+  } finally {
+    detailActions.querySelectorAll("button").forEach((button) => { button.disabled = false; });
+  }
 };
 
 alertList.addEventListener("click", (event) => {

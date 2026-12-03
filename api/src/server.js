@@ -4,15 +4,19 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
-const { openDatabase } = require("./db");
+const { openDatabase, withTransaction } = require("./db");
 const { createTrip, getTrip } = require("./trips-repo");
-const { caseSourceTypes, createCase, getCase, getCaseTimeline, isCaseSourceType, TripNotFoundError } = require("./cases-repo");
+const { appendAuditEvent, caseSourceTypes, createCase, getCase, getCaseTimeline, isCaseSourceType, TripNotFoundError } = require("./cases-repo");
 const { bytesMatchContentType, CaseNotFoundError, getServableImage, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, saveCaseImage } = require("./images-repo");
 const { getObjectPath } = require("./object-store");
+
+const { simulateDetection, UnsupportedFixtureError } = require("./detection-provider");
+const { DetectionConflictError, saveDetectionUpload } = require("./detection-upload");
 
 const Busboy = require("busboy");
 const port = Number(process.env.PORT ?? 8000);
 const host = process.env.HOST ?? "0.0.0.0";
+const simulateUploads = process.env.TRIPTRACE_SIMULATED_DETECTION === "1";
 const mockCasesPath = path.join(__dirname, "..", "mock-data", "cases.json");
 const dataDir = process.env.DATA_DIR ?? path.join(__dirname, "..", "storage");
 
@@ -56,6 +60,12 @@ const dataDir = process.env.DATA_DIR ?? path.join(__dirname, "..", "storage");
 const demoDriver = Object.freeze({ driverId: "DRIVER-MOCK-001", name: "Demo Driver" });
 const demoVehicle = Object.freeze({ vehicleId: "VEHICLE-MOCK-204", label: "Vehicle DXB-204" });
 const driverActions = Object.freeze(["secure", "no_item", "ask_operations"]);
+const outcomeMessages = { secure: "Item secured. Operations will provide next steps.", no_item: "No item found was recorded. Operations has been asked to review.", ask_operations: "Your operations help request has been recorded." };
+const simulatedCrop = Object.freeze({
+  imageUrl: "/assets/mock/black-bag-safe-crop.png",
+  imageAlt: "Synthetic close crop of a plain black shoulder bag on a blurred fabric seat.",
+});
+const resolveSimulatedCrop = () => simulatedCrop;
 const imageRejectedMessage = "Only JPEG or PNG images up to 5 MB are accepted.";
 const privacyBlockedMessage = "This image could not be safely processed, so it was not saved. Operations has been notified.";
 
@@ -408,12 +418,7 @@ const transitionDriverCase = (mockCase, action, occurredAt, eventId) => {
   if (mockCase.status !== "driver_alerted") {
     throw new Error(`Case ${mockCase.caseId} cannot accept a driver action from status ${mockCase.status}.`);
   }
-  const transitions = {
-    secure: { status: "secured", eventType: "item_secured", note: "Driver confirmed the item is secure for operations guidance.", manualReviewReason: null },
-    no_item: { status: "manual_review", eventType: "manual_review_requested", note: "Driver reported that no item was found.", manualReviewReason: "driver_reported_no_item" },
-    ask_operations: { status: "manual_review", eventType: "manual_review_requested", note: "Driver requested help from operations.", manualReviewReason: "driver_requested_help" },
-  };
-  const transition = transitions[action];
+  const transition = driverTransitions[action];
   return {
     ...mockCase,
     status: transition.status,
@@ -421,6 +426,12 @@ const transitionDriverCase = (mockCase, action, occurredAt, eventId) => {
     manualReviewReason: transition.manualReviewReason,
     auditTimeline: [...mockCase.auditTimeline, { eventId, eventType: transition.eventType, occurredAt, actorType: "driver", status: transition.status, note: transition.note }],
   };
+};
+
+const driverTransitions = {
+  secure: { status: "secured", eventType: "item_secured", note: "Driver confirmed the item is secure for operations guidance.", manualReviewReason: null },
+  no_item: { status: "manual_review", eventType: "manual_review_requested", note: "Driver reported that no item was found.", manualReviewReason: "driver_reported_no_item" },
+  ask_operations: { status: "manual_review", eventType: "manual_review_requested", note: "Driver requested help from operations.", manualReviewReason: "driver_requested_help" },
 };
 
 /** @param {MockAlert} alert @returns {Record<string, unknown>} */
@@ -438,6 +449,20 @@ const driverAlertView = (alert) => ({
   outcomeMessage: alert.outcomeMessage,
 });
 
+/** @param {Record<string, unknown>} row */
+const storedAlertView = (row) => {
+  const outcome = /** @type {DriverAction|null} */ (row.outcome);
+  return {
+    alertId: row.alert_id, caseId: row.case_id, tripId: row.trip_id,
+    createdAt: row.created_at, updatedAt: row.updated_at, readAt: row.read_at,
+    alertStatus: outcome !== null ? "completed" : row.read_at === null ? "new" : "in_progress",
+    caseStatus: row.status,
+    detectedItem: JSON.parse(String(row.item_json)),
+    allowedActions: outcome === null ? driverActions : [],
+    outcomeMessage: outcome === null ? null : outcomeMessages[outcome],
+  };
+};
+
 /** @param {{db: import("node:sqlite").DatabaseSync, dataDir: string}} dependencies @returns {http.RequestListener} */
 const createRequestHandler = ({ db, dataDir }) => {
   /** @type {MockCase[]} */
@@ -453,6 +478,10 @@ const createRequestHandler = ({ db, dataDir }) => {
   const findAlert = (alertId) => alerts.find((alert) => alert.alertId === alertId && alert.assignedDriverId === demoDriver.driverId) ?? null;
   /** @param {MockAlert} nextAlert @returns {void} */
   const replaceAlert = (nextAlert) => { alerts = alerts.map((alert) => alert.alertId === nextAlert.alertId ? nextAlert : alert); };
+
+  const storedAlertQuery = "SELECT a.*, c.trip_id, c.status FROM driver_alerts a JOIN cases c USING (case_id) WHERE a.driver_id = ?";
+  const listStoredAlerts = db.prepare(storedAlertQuery + " ORDER BY a.created_at DESC, a.alert_id");
+  const getStoredAlert = db.prepare(storedAlertQuery + " AND a.alert_id = ?");
 
   return async (request, response) => {
     const requestUrl = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
@@ -498,11 +527,23 @@ const createRequestHandler = ({ db, dataDir }) => {
       if (bytes.byteLength === 0) return sendJson(response, 400, { error: "empty_image", message: "The request did not include an image." });
       if (!bytesMatchContentType(bytes, contentType)) return sendJson(response, 415, { error: "unsupported_image_type", message: imageRejectedMessage });
       try {
-        return sendJson(response, 201, await saveCaseImage(db, dataDir, { caseId, contentType, bytes }, new Date()));
+        const upload = { caseId, contentType, bytes };
+        const now = new Date();
+        const image = simulateUploads && getCase(db, caseId)?.sourceType === "detection"
+          ? await saveDetectionUpload({
+            db, dataDir, provider: simulateDetection, driverId: demoDriver.driverId, vehicleId: demoVehicle.vehicleId, resolveApprovedCrop: resolveSimulatedCrop,
+          }, upload, now)
+          : await saveCaseImage(db, dataDir, upload, now);
+        return sendJson(response, 201, image);
       } catch (error) {
         if (error instanceof CaseNotFoundError) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
+        if (error instanceof UnsupportedFixtureError) return sendJson(response, 422, { error: "unsupported_demo_fixture", message: error.message });
+        if (error instanceof DetectionConflictError) return sendJson(response, 409, { error: "detection_conflict", message: error.message });
         if (error instanceof PrivacyBlockedError) {
-          return sendJson(response, error.unavailable ? 503 : 422, { error: "privacy_check_failed", message: privacyBlockedMessage });
+          const message = simulateUploads && error.unavailable && getCase(db, caseId)?.status === "detected"
+            ? "Privacy processing is temporarily unavailable. No image was saved. Try the upload again."
+            : privacyBlockedMessage;
+          return sendJson(response, error.unavailable ? 503 : 422, { error: "privacy_check_failed", message });
         }
         throw error;
       }
@@ -534,6 +575,47 @@ const createRequestHandler = ({ db, dataDir }) => {
       if (storedCase === null) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
       // Images are included so the case-history screen needs one request, not two.
       return sendJson(response, 200, { ...storedCase, images: listCaseImages(db, storedCase.caseId) });
+    }
+
+    if (request.method === "GET" && requestUrl.pathname === "/v1/driver/demo-config") {
+      return sendJson(response, 200, { inbox: simulateUploads ? "persistent" : "mock" });
+    }
+    if (simulateUploads && request.method === "GET" && requestUrl.pathname === "/v1/driver/alerts") {
+      return sendJson(response, 200, { alerts: listStoredAlerts.all(demoDriver.driverId).map(storedAlertView) });
+    }
+    const persistentAlertMatch = requestUrl.pathname.match(/^\/v1\/driver\/alerts\/([^/]+)(?:\/(read|actions))?$/);
+    if (simulateUploads && persistentAlertMatch) {
+      const [, encodedAlertId, operation] = persistentAlertMatch;
+      const alertId = decodeURIComponent(encodedAlertId);
+      const alert = getStoredAlert.get(demoDriver.driverId, alertId);
+      if (alert === undefined) return sendJson(response, 404, { error: "alert_not_found", message: "No assigned alert exists for this ID." });
+      if (request.method === "GET" && operation === undefined) return sendJson(response, 200, storedAlertView(alert));
+      if (request.method === "POST" && operation === "read") {
+        const now = new Date().toISOString();
+        db.prepare("UPDATE driver_alerts SET read_at = ?, updated_at = ? WHERE alert_id = ? AND read_at IS NULL").run(now, now, alertId);
+        return sendJson(response, 200, storedAlertView(getStoredAlert.get(demoDriver.driverId, alertId)));
+      }
+      if (request.method === "POST" && operation === "actions") {
+        /** @type {unknown} */ let body;
+        try { body = await readJsonBody(request); } catch (error) { return sendJson(response, 400, { error: "invalid_json", message: error instanceof Error ? error.message : "Invalid JSON." }); }
+        if (!isDriverActionRequest(body)) return sendJson(response, 400, { error: "invalid_driver_action", message: "A supported driver action is required." });
+        const occurredAt = new Date().toISOString();
+        const changed = withTransaction(db, () => {
+          const current = getStoredAlert.get(demoDriver.driverId, alertId);
+          if (current?.status !== "driver_alerted" || current.outcome !== null) return false;
+          const transition = driverTransitions[body.action];
+          const caseId = String(current.case_id);
+          db.prepare("UPDATE cases SET status = ?, updated_at = ? WHERE case_id = ?").run(transition.status, occurredAt, caseId);
+          db.prepare("UPDATE driver_alerts SET outcome = ?, updated_at = ?, read_at = COALESCE(read_at, ?) WHERE alert_id = ?").run(body.action, occurredAt, occurredAt, alertId);
+          appendAuditEvent(db, {
+            caseId, occurredAt, eventType: transition.eventType, actorType: "driver", status: transition.status, note: transition.note,
+            details: transition.manualReviewReason === null ? null : { reason: transition.manualReviewReason },
+          });
+          return true;
+        });
+        if (!changed) return sendJson(response, 409, { error: "driver_action_not_available", message: "This alert has already been completed." });
+        return sendJson(response, 200, storedAlertView(getStoredAlert.get(demoDriver.driverId, alertId)));
+      }
     }
 
     if (request.method === "GET" && requestUrl.pathname === "/v1/mock/driver/session") {
@@ -569,7 +651,6 @@ const createRequestHandler = ({ db, dataDir }) => {
       if (mockCase === null || !hasSafeDriverEvidence(mockCase)) return sendJson(response, 409, { error: "driver_action_not_available", message: "This alert no longer has safe item evidence." });
       const occurredAt = new Date().toISOString();
       const nextCase = transitionDriverCase(mockCase, body.action, occurredAt, `EVENT-MOCK-${randomUUID()}`);
-      const outcomeMessages = { secure: "Item secured. Operations will provide next steps.", no_item: "No item found was recorded. Operations has been asked to review.", ask_operations: "Your operations help request has been recorded." };
       const nextAlert = { ...latestAlert, updatedAt: occurredAt, readAt: latestAlert.readAt ?? occurredAt, alertStatus: "completed", caseStatus: nextCase.status, allowedActions: [], outcomeMessage: outcomeMessages[body.action] };
       replaceCase(nextCase);
       replaceAlert(nextAlert);
