@@ -19,7 +19,7 @@
 /**
  * @typedef {object} StructuredRequest
  * @property {string} system
- * @property {object[]} content Gemini content blocks for the single user message
+ * @property {object[]} content Anthropic content blocks for the single user message
  * @property {string} toolName
  * @property {string} toolDescription
  * @property {object} inputSchema
@@ -32,9 +32,9 @@ const failed = (reason) => ({ status: "failed", reason });
 
 /** @type {CallStructured} */
 const callStructured = async ({ system, content, toolName, toolDescription, inputSchema, maxTokens = 400 }) => {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return failed("llm_not_configured");
-  const baseUrl = process.env.LLM_BASE_URL ?? "https://api.gemini.com";
+  const baseUrl = process.env.LLM_BASE_URL ?? "https://api.anthropic.com";
   const model = process.env.LLM_MODEL ?? "claude-sonnet-5-5";
   const timeoutMs = Number(process.env.LLM_TIMEOUT_MS ?? 30000);
 
@@ -42,7 +42,7 @@ const callStructured = async ({ system, content, toolName, toolDescription, inpu
   try {
     response = await fetch(`${baseUrl}/v1/messages`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": apiKey, "gemini-version": "2023-06-01" },
+      headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
       body: JSON.stringify({
         model,
         max_tokens: maxTokens,
