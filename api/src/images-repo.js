@@ -3,7 +3,7 @@
 const { withTransaction } = require("./db");
 const { newImageId } = require("./ids");
 const { appendAuditEvent, getCase } = require("./cases-repo");
-const { deleteObject, putObject } = require("./object-store");
+const { deleteObject, putObject, readObject } = require("./object-store");
 const { redactImage } = require("./redaction-client");
 
 /** @typedef {import("node:sqlite").DatabaseSync} DatabaseSync */
@@ -181,6 +181,30 @@ const getServableImage = (db, imageId) => {
   return image;
 };
 
+/**
+ * Reads image bytes only when the image has passed redaction.
+ * @param {DatabaseSync} db
+ * @param {string} dataDir
+ * @param {string} imageId
+ * @returns {Promise<{image: StoredImage, bytes: Buffer}|null>}
+ */
+const readServableImage = async (db, dataDir, imageId) => {
+  const image = getServableImage(db, imageId);
+
+  if (image === null) return null;
+
+  const bytes = await readObject(dataDir, image.storageKey);
+  if (!bytesMatchContentType(bytes, image.contentType)) {
+    throw new Error("Stored image does not match its recorded content type.");
+  }
+  const { storageKey, ...publicImageData } = image;
+
+  return {
+    image: publicImageData,
+    bytes,
+  };
+};
+
 /** Only redacted images are listed, so no URL to an unredacted image is ever handed out.
  * @param {DatabaseSync} db @param {string} caseId @returns {StoredImage[]} */
 const listCaseImages = (db, caseId) => db
@@ -189,6 +213,14 @@ const listCaseImages = (db, caseId) => db
   .map((row) => publicImage(imageFromRow(row)));
 
 module.exports = {
-  bytesMatchContentType, CaseNotFoundError, getServableImage, imageContentTypes, isImageContentType,
-  listCaseImages, maxImageBytes, PrivacyBlockedError, saveCaseImage,
+  bytesMatchContentType,
+  CaseNotFoundError,
+  getServableImage,
+  imageContentTypes,
+  isImageContentType,
+  listCaseImages,
+  maxImageBytes,
+  PrivacyBlockedError,
+  readServableImage,
+  saveCaseImage,
 };

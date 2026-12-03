@@ -6,9 +6,13 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { openDatabase } = require("./db");
 const { createTrip, getTrip } = require("./trips-repo");
-const { caseSourceTypes, createCase, getCase, getCaseTimeline, isCaseSourceType, TripNotFoundError } = require("./cases-repo");
-const { bytesMatchContentType, CaseNotFoundError, getServableImage, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, saveCaseImage } = require("./images-repo");
-const { getObjectPath } = require("./object-store");
+const { appendAuditEvent, caseSourceTypes, createCase, getCase, getCaseTimeline, isCaseSourceType, TripNotFoundError } = require("./cases-repo");
+const { bytesMatchContentType, CaseNotFoundError, getServableImage, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, readServableImage, saveCaseImage } = require("./images-repo");
+const { getObjectPath, sha256Hex } = require("./object-store");
+const { describeEvidence } = require("./evidence-describer");
+const { maxClaimChars, parseClaim } = require("./claim-parser");
+const {claimFieldNames, evidenceFieldNames, validateStrict } = require("./structured-schemas");
+const { createRateLimiter } = require("./rate-limiter");
 
 const Busboy = require("busboy");
 const port = Number(process.env.PORT ?? 8000);
@@ -110,6 +114,24 @@ const readJsonBody = (request) => new Promise((resolve, reject) => {
   });
   request.on("error", reject);
 });
+
+/**
+ * Reads and parses a JSON body with a strict byte limit.
+ * @param {http.IncomingMessage} request
+ * @param {number} limitBytes
+ * @returns {Promise<unknown>}
+ */
+const readJsonBodyLimited = async (request, limitBytes) => {
+  const bytes = await readBinaryBody(request, limitBytes);
+
+  if (bytes.byteLength === 0) return {};
+
+  try {
+    return JSON.parse(bytes.toString("utf8"));
+  } catch {
+    throw new Error("Request body must be valid JSON.");
+  }
+};
 
 /**
  * Parse a multipart/form-data request.
@@ -439,7 +461,40 @@ const driverAlertView = (alert) => ({
 });
 
 /** @param {{db: import("node:sqlite").DatabaseSync, dataDir: string}} dependencies @returns {http.RequestListener} */
-const createRequestHandler = ({ db, dataDir }) => {
+const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeEvidence, parseClaimService = parseClaim }) => {
+  const describeLimiter = createRateLimiter({
+    limit: Number(process.env.DESCRIBE_RATE_LIMIT ?? 5),
+    windowMs: 60_000,
+  });
+
+  const claimLimiter = createRateLimiter({
+    limit: Number(process.env.PARSE_CLAIM_RATE_LIMIT ?? 10),
+    windowMs: 60_000,
+  });
+
+    const enforceRateLimit = (limiter, request, response, scope) => {
+    // Use the direct TCP peer address. Do not trust arbitrary X-Forwarded-For headers.
+    const clientIp = request.socket.remoteAddress ?? "unknown";
+    const result = limiter.check(`${scope}:${clientIp}`);
+
+    if (result.allowed) return true;
+
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil(result.retryAfterMs / 1000),
+    );
+
+    response.setHeader("Retry-After", String(retryAfterSeconds));
+
+    sendJson(response, 429, {
+      error: "rate_limit_exceeded",
+      message: "Too many requests. Please try again later.",
+      retryAfterSeconds,
+    });
+
+    return false;
+  };
+
   /** @type {MockCase[]} */
   let mockCases = loadMockCases();
   /** @type {MockAlert[]} */
@@ -508,6 +563,99 @@ const createRequestHandler = ({ db, dataDir }) => {
       }
 
     }
+    const describeMatch = requestUrl.pathname.match(/^\/v1\/cases\/([^/]+)\/describe$/);
+
+    if (request.method === "POST" && describeMatch) {
+      const caseId = decodeURIComponent(describeMatch[1]);
+      if (!enforceRateLimit(describeLimiter, request, response, "describe")) return;
+
+      const contentType = (request.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+      if (contentType !== "application/json") return sendJson(response, 415, { error: "unsupported_content_type", message: "Request must use application/json." });
+
+      let body;
+      try { body = await readJsonBodyLimited(request, 16 * 1024); }
+      catch (error) {
+        if (error instanceof PayloadTooLargeError) return sendJson(response, 413, { error: "request_too_large" });
+        return sendJson(response, 400, { error: "invalid_json" });
+      }
+
+      if (typeof body !== "object" || body === null || Array.isArray(body) || Object.keys(body).length !== 1 || typeof body.imageId !== "string" || body.imageId.trim() === "") return sendJson(response, 400, { error: "invalid_describe_request", message: "A non-empty imageId is required." });
+      if (body.imageId.length > 128) return sendJson(response, 400, { error: "invalid_image_id" });
+      if (getCase(db, caseId) === null) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
+
+      let storedImage;
+      try { storedImage = await readServableImage(db, dataDir, body.imageId); }
+      catch { return sendJson(response, 500, { error: "image_read_failed", message: "The stored image could not be read." }); }
+
+      if (storedImage === null || storedImage.image.caseId !== caseId) return sendJson(response, 404, { error: "image_not_found", message: "No redaction-approved image exists for this case and image ID." });
+
+      const occurredAt = new Date().toISOString();
+      const inputDetails = { imageId: storedImage.image.imageId, sha256: storedImage.image.sha256, contentType: storedImage.image.contentType, sizeBytes: storedImage.image.sizeBytes, redactionStatus: "passed" };
+
+      let outcome;
+      try { outcome = await describeEvidenceService({ bytes: storedImage.bytes, contentType: storedImage.image.contentType }); }
+      catch { outcome = { status: "failed", reason: "model_error" }; }
+
+      if (outcome.status !== "ok") {
+        appendAuditEvent(db, { caseId, eventType: "evidence_description_failed", occurredAt, actorType: "model", status: "failed", note: "Evidence description did not complete.", details: { input: inputDetails, reason: outcome.reason } });
+        const unavailable = ["llm_unavailable", "llm_not_configured"].includes(outcome.reason);
+        return sendJson(response, unavailable ? 503 : 502, { error: outcome.reason, message: "The evidence image could not be described." });
+      }
+
+      const checked = validateStrict(evidenceFieldNames, outcome.evidence);
+      if (!checked.ok) {
+        appendAuditEvent(db, { caseId, eventType: "evidence_description_failed", occurredAt, actorType: "model", status: "failed", note: "Evidence description failed output validation.", details: { input: inputDetails, reason: "invalid_evidence_schema" } });
+        return sendJson(response, 502, { error: "invalid_model_output", message: "The model returned an invalid evidence description." });
+      }
+
+      appendAuditEvent(db, { caseId, eventType: "evidence_described", occurredAt, actorType: "model", status: "completed", note: "Evidence image was described and validated.", details: { input: inputDetails, output: checked.value, routingHint: outcome.routingHint, promptVersion: outcome.promptVersion, model: outcome.model } });
+      return sendJson(response, 200, { caseId, imageId: storedImage.image.imageId, evidence: checked.value, routingHint: outcome.routingHint, promptVersion: outcome.promptVersion, model: outcome.model });
+    }
+    const parseClaimMatch = requestUrl.pathname.match(/^\/v1\/cases\/([^/]+)\/parse-claim$/);
+
+    if (request.method === "POST" && parseClaimMatch) {
+      const caseId = decodeURIComponent(parseClaimMatch[1]);
+      if (!enforceRateLimit(claimLimiter, request, response, "parse-claim")) return;
+
+      const contentType = (request.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+      if (contentType !== "application/json") return sendJson(response, 415, { error: "unsupported_content_type", message: "Request must use application/json." });
+
+      let body;
+      try { body = await readJsonBodyLimited(request, 16 * 1024); }
+      catch (error) {
+        if (error instanceof PayloadTooLargeError) return sendJson(response, 413, { error: "request_too_large" });
+        return sendJson(response, 400, { error: "invalid_json" });
+      }
+
+      if (typeof body !== "object" || body === null || Array.isArray(body) || Object.keys(body).length !== 1 || typeof body.description !== "string" || body.description.trim() === "") return sendJson(response, 400, { error: "invalid_claim_request", message: "A non-empty description is required." });
+
+      const description = body.description.trim();
+      if (description.length > maxClaimChars) return sendJson(response, 400, { error: "claim_too_long", message: `Description must not exceed ${maxClaimChars} characters.` });
+      if (getCase(db, caseId) === null) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
+
+      const occurredAt = new Date().toISOString();
+      const inputDetails = { sha256: sha256Hex(Buffer.from(description, "utf8")), characterCount: description.length };
+
+      let outcome;
+      try { outcome = await parseClaimService(description); }
+      catch { outcome = { status: "failed", reason: "model_error" }; }
+
+      if (outcome.status !== "ok") {
+        appendAuditEvent(db, { caseId, eventType: "claim_parse_failed", occurredAt, actorType: "model", status: "failed", note: "Passenger claim parsing did not complete.", details: { input: inputDetails, reason: outcome.reason } });
+        const unavailable = ["llm_unavailable", "llm_not_configured"].includes(outcome.reason);
+        return sendJson(response, unavailable ? 503 : 502, { error: outcome.reason, message: "The passenger claim could not be parsed." });
+      }
+
+      const checked = validateStrict(claimFieldNames, outcome.claim);
+      if (!checked.ok) {
+        appendAuditEvent(db, { caseId, eventType: "claim_parse_failed", occurredAt, actorType: "model", status: "failed", note: "Passenger claim failed output validation.", details: { input: inputDetails, reason: "invalid_claim_schema" } });
+        return sendJson(response, 502, { error: "invalid_model_output", message: "The model returned an invalid passenger claim." });
+      }
+
+      appendAuditEvent(db, { caseId, eventType: "claim_parsed", occurredAt, actorType: "model", status: "completed", note: "Passenger claim was parsed and validated.", details: { input: inputDetails, output: checked.value, routingHint: outcome.routingHint, promptVersion: outcome.promptVersion, model: outcome.model } });
+      return sendJson(response, 200, { caseId, claim: checked.value, routingHint: outcome.routingHint, promptVersion: outcome.promptVersion, model: outcome.model });
+    }
+
     const timelineMatch = requestUrl.pathname.match(/^\/v1\/cases\/([^/]+)\/timeline$/);
     if (request.method === "GET" && timelineMatch) {
       const timeline = getCaseTimeline(db, decodeURIComponent(timelineMatch[1]));
@@ -640,5 +788,14 @@ if (require.main === module) {
     console.log(JSON.stringify({ message: "TripTrace API listening", port: listeningPort }));
   });
 } else {
-  module.exports = { alertDriverAfterClaim, createDriverAlert, driverAlertView, hasSafeDriverEvidence, passengerCaseView, routeCaseToOperations, transitionDriverCase };
+  module.exports = {
+    alertDriverAfterClaim,
+    createDriverAlert,
+    createRequestHandler,
+    driverAlertView,
+    hasSafeDriverEvidence,
+    passengerCaseView,
+    routeCaseToOperations,
+    transitionDriverCase,
+  };
 }
