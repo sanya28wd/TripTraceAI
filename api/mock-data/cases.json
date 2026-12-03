@@ -201,7 +201,7 @@
     "status": "detected",
     "language": "en",
     "claim": {
-      "category": "student_id_card",
+      "category": "passport_or_id",
       "colour": "blue",
       "passengerWording": "I may have left a student ID card on the front row seat. The fictional ID card is clearly visible in the photo."
     },
@@ -210,7 +210,7 @@
     "clarificationQuestion": null,
     "manualReviewReason": null,
     "detectedItem": {
-      "category": "student_id_card",
+      "category": "passport_or_id",
       "colour": "blue",
       "seatAreaHint": "front_row_seat",
       "confidence": null,

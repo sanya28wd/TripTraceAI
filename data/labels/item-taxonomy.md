@@ -4,7 +4,7 @@
 
 | **Category ID** | **Category Label** | **Subcategory Examples** | **Sensitive?** | **Why / Notes** |
 |---|---|---|---|---|
-| `phone` | Phone | Smartphone, basic phone | No | High-frequency lost item, low harm if misidentified |
+| `phone` | Phone | Smartphone, basic phone | Yes | High-frequency lost item, low harm if misidentified |
 | `bag` | Bag | Backpack, handbag, tote, laptop bag | No | Common, visually distinct |
 | `wallet` | Wallet | Wallet, cardholder, purse | Yes | Often contains ID/cards |
 | `passport_or_id` | Passport / ID | Passport, national ID, driving license | Yes | Sensitive personal document |
