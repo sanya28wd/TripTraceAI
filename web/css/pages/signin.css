@@ -1,0 +1,48 @@
+/* Sign-in page: oversized wordmark on the left, glass card on the right. */
+
+.signin-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(320px, 440px);
+  gap: var(--space-7);
+  align-items: center;
+  min-height: calc(100vh - var(--topbar-h));
+  min-height: calc(100svh - var(--topbar-h));
+  padding-block: var(--space-7);
+}
+
+.signin-word {
+  font-size: clamp(4rem, 1rem + 10vw, 10rem);
+  font-weight: 700;
+  line-height: 0.84;
+  letter-spacing: -0.055em;
+}
+
+.signin-word em { font-style: normal; color: var(--accent); }
+.hero-line { display: block; overflow: hidden; padding-bottom: 0.04em; }
+.hero-line > span { display: inline-block; animation: word-rise 1100ms var(--ease-out) both; }
+.hero-line:nth-child(2) > span { animation-delay: 120ms; }
+@keyframes word-rise { from { transform: translateY(105%); } }
+
+.signin-tag { margin-top: var(--space-5); font-size: var(--text-xl); font-weight: 500; animation: rise-in 800ms var(--ease-out) 400ms both; }
+
+.signin-card {
+  display: grid;
+  gap: var(--space-5);
+  padding: clamp(24px, 4vw, 44px);
+  background: linear-gradient(165deg, rgba(40, 78, 52, 0.55), rgba(10, 16, 12, 0.82) 60%);
+  animation: pop-in 800ms var(--ease-spring) 200ms both;
+}
+
+.signin-card .field { margin-bottom: var(--space-4); }
+.signin-card form { display: grid; }
+.signin-card form .btn { margin-top: var(--space-3); }
+
+.link-btn { padding: 0; border: 0; background: none; color: var(--text-2); font-size: var(--text-sm); text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; transition: color var(--dur-fast), text-decoration-color var(--dur-fast); }
+.link-btn:hover { color: var(--text); text-decoration-color: currentColor; }
+
+.signin-note { text-align: center; font-size: var(--text-sm); color: var(--text-3); }
+
+@media (max-width: 900px) {
+  .signin-grid { grid-template-columns: 1fr; gap: var(--space-6); align-content: start; }
+  .signin-word { font-size: clamp(3.4rem, 18vw, 6rem); }
+}

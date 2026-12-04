@@ -1,0 +1,59 @@
+/* Passenger report flow. */
+
+.passenger-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: clamp(32px, 6vw, 88px);
+  align-items: start;
+  padding-block: clamp(32px, 6vw, 80px);
+}
+
+.passenger-intro { position: sticky; top: calc(var(--topbar-h) + 32px); display: grid; gap: var(--space-5); }
+.intro-title { font-size: var(--text-3xl); }
+
+.passenger-workspace { display: grid; gap: var(--space-4); }
+.step-card h2 { font-size: var(--text-2xl); margin-bottom: var(--space-2); }
+.card-copy { color: var(--text-2); margin-bottom: var(--space-5); }
+.step-card:not([hidden]) { animation: rise-in 560ms var(--ease-out) both; }
+.step-card.is-complete { opacity: 0.6; }
+.step-card.is-complete:focus-within { opacity: 1; }
+
+.consent { display: grid; gap: var(--space-3); padding: var(--space-4); margin-bottom: var(--space-4); border-radius: var(--radius); animation: rise-in 420ms var(--ease-out) both; }
+.consent-message { display: flex; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-2); }
+.consent-message .icon { color: var(--accent); margin-top: 3px; }
+
+.response-card { display: grid; gap: var(--space-4); }
+.response-card h2 { margin: 0; }
+
+.response-thread {
+  position: relative;
+  padding: var(--space-4) var(--space-5);
+  border-radius: 4px var(--radius) var(--radius) var(--radius);
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid var(--line);
+  animation: pop-in 500ms var(--ease-spring) 120ms both;
+}
+
+.thread-label { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 6px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+.question-thread .thread-label { color: var(--info); }
+.question-thread small { display: block; margin-top: 6px; color: var(--text-3); }
+.case-reference { font-size: var(--text-sm); color: var(--text-3); }
+.case-reference:empty { display: none; }
+#case-history h3 { margin-bottom: var(--space-3); }
+
+@media (max-width: 900px) {
+  .passenger-layout { grid-template-columns: 1fr; }
+  .passenger-intro { position: static; }
+}
+
+.conversation-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.conversation { display: grid; gap: var(--space-3); list-style: none; margin: 0; padding: 0; }
+.conversation .response-thread { max-inline-size: min(92%, 48ch); overflow-wrap: anywhere; }
+.conversation .response-thread p { white-space: pre-wrap; }
+.conversation .passenger-turn { justify-self: end; background: var(--accent-soft); }
+.conversation .assistant-turn { justify-self: start; }
+.case-reference bdi { overflow-wrap: anywhere; }
+
+.role-screen .trip-pill { font-family: var(--font-mono); font-size: var(--text-xs); }
+.role-screen .role-card > .card-copy { margin-bottom: 0; }
+.role-screen .consent { border: 1px solid var(--line-strong); }

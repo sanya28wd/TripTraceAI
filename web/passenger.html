@@ -2,103 +2,108 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#040605">
     <title>Report an item — TripTrace AI</title>
-    <link rel="icon" href="data:,">
-    <link rel="stylesheet" href="/style.css">
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/components.css">
+    <link rel="stylesheet" href="/css/motion.css">
+    <link rel="stylesheet" href="/css/role-screen.css">
+    <link rel="stylesheet" href="/css/pages/passenger.css">
+    <script src="/js/ui.js" defer></script>
+    <script src="/js/demo-api.js"></script>
+    <script src="/js/seat-map.js" defer></script>
+    <script src="/js/role-screen.js" defer></script>
     <script src="/passenger.js" defer></script>
   </head>
-  <body class="passenger-page">
-    <main class="passenger-shell">
-      <header class="passenger-header">
-        <a class="brand" href="/passenger/" aria-label="TripTrace passenger home"><span class="brand-mark" aria-hidden="true">✳</span> TripTrace<span class="brand-light">AI</span></a>
-        <span class="passenger-header-note">Passenger support</span>
-      </header>
+  <body class="passenger-page" data-aurora="calm">
+    <header data-topbar data-active="passenger"></header>
 
-      <div class="passenger-layout">
-        <div class="passenger-intro">
-          <span class="section-tag">Passenger · Item report</span>
-          <h1>Something left <em>behind?</em></h1>
-          <p>Tell us which trip you took and what you may have left in the vehicle. We’ll show you the next step.</p>
-          <div class="journey-note"><span class="journey-note-icon" aria-hidden="true">↗</span><span>This is a demonstration using sample trips. Please don’t enter personal information.</span></div>
-          <p class="intro-footnote">A simple way to start looking.</p>
-        </div>
+    <main class="container role-screen" data-role-screen="Passenger" data-screen-title="Report a lost item" data-screen-description="Find your trip, describe the item, and check your report.">
+      <section class="role-stack" data-screen-content aria-label="Passenger report">
+        <ol class="stepper" id="stepper" aria-label="Progress">
+          <li class="is-current" data-step="trip"><span class="dot">1</span><span class="step-name">Find trip</span></li>
+          <li data-step="claim"><span class="dot">2</span><span class="step-name">Describe item</span></li>
+          <li data-step="status"><span class="dot">3</span><span class="step-name">Response</span></li>
+        </ol>
 
-        <div class="passenger-workspace">
-          <div class="step-rail" aria-label="Progress"><span class="step-current">01 <span>Find trip</span></span><span class="rail-line" aria-hidden="true"></span><span>02 <span>Describe item</span></span><span class="rail-line" aria-hidden="true"></span><span>03 <span>Response</span></span></div>
-
-          <section class="bezel" id="trip-step" aria-labelledby="trip-heading">
-            <div class="bezel-core">
-              <div class="card-heading"><span class="card-number">01 / 03</span><span class="card-glyph" aria-hidden="true">↗</span></div>
-              <h2 id="trip-heading">Find your trip</h2>
-              <p class="card-copy">Enter the Trip ID from your journey to begin a report.</p>
-              <form id="trip-form">
-                <label for="trip-id">Trip ID</label>
-                <input id="trip-id" name="tripId" placeholder="e.g. TRIP-1001" required autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="trip-hint">
-                <p class="field-hint" id="trip-hint">For this demo, try TRIP-1001, TRIP-1002, or TRIP-1003.</p>
-                <button class="passenger-button" type="submit"><span>Continue</span><span class="button-icon" aria-hidden="true">↗</span></button>
-                <p class="form-error" id="trip-error" role="alert"></p>
-              </form>
+        <section class="role-panel role-card" id="trip-step" aria-labelledby="trip-heading">
+          <h2 id="trip-heading">Find your trip</h2>
+          <p class="card-copy">Enter the Trip ID from your journey to begin a report.</p>
+          <form id="trip-form">
+            <div class="field">
+              <label for="trip-id">Trip ID</label>
+              <div class="input-icon">
+                <i data-icon="car"></i>
+                <input class="input mono" id="trip-id" name="tripId" placeholder="TRIP-1001" required autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="trip-hint">
+              </div>
+              <p class="hint" id="trip-hint">Use a sample trip and leave out personal information.</p>
+              <div class="role-options" role="group" aria-label="Sample trips">
+                <button type="button" class="trip-pill" data-trip="TRIP-1001">TRIP-1001</button>
+                <button type="button" class="trip-pill" data-trip="TRIP-1002">TRIP-1002</button>
+                <button type="button" class="trip-pill" data-trip="TRIP-1003">TRIP-1003</button>
+              </div>
             </div>
-          </section>
-
-          <section class="bezel" id="claim-step" aria-labelledby="claim-heading" hidden>
-            <div class="bezel-core">
-              <div class="card-heading"><span class="card-number">02 / 03</span><span class="card-glyph" aria-hidden="true">✳</span></div>
-              <h2 id="claim-heading">Describe your item</h2>
-              <p class="card-copy">A short description helps us review your report. Avoid sharing sensitive details.</p>
-              <form id="claim-form">
-                <label for="description">What did you leave behind?</label>
-                <textarea id="description" name="description" placeholder="For example, a small black bag" required></textarea>
-                
-                <label for="item-image">Upload a photo of the item</label>
-                <input
-                  id="item-image"
-                  name="itemImage"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  aria-describedby="image-hint upload-error"
-                />
-                <div id="consent-section" hidden>
-                  <p class="consent-message">
-                    Please upload only an image relevant to your report. Avoid images containing
-                    faces, personal documents, or other sensitive information.
-                  </p>                  
-                  <label class="consent-label" for="image-consent">
-                    <input id="image-consent" name="imageConsent" type="checkbox" value="true">
-                    I consent to my uploaded image being processed for this demo's lost-item report.
-                  </label>
-                </div>
-                <p class="field-hint" id="image-hint">
-                  Upload a JPG, PNG, or WebP image. Avoid images containing unnecessary personal information.
-                </p>
-
-                <p class="form-error" id="upload-error" role="alert"></p>
-
-                <button class="passenger-button" type="submit"><span>Submit report</span><span class="button-icon" aria-hidden="true">↗</span></button>
-                <p class="form-error" id="claim-error" role="alert"></p>
-              </form>
+            <div class="role-actions">
+              <button class="btn btn--primary" type="submit"><span>Continue</span><i data-icon="arrow-right"></i></button>
+              <a class="btn" href="/conversation/"><i data-icon="message-circle"></i><span>English or Arabic chat</span></a>
             </div>
-          </section>
+          </form>
+        </section>
 
-          <section class="bezel response-bezel" id="status-step" aria-labelledby="status-heading" aria-live="polite" tabindex="-1" hidden>
-            <div class="bezel-core">
-              <div class="card-heading"><span class="card-number">03 / 03</span><span class="response-dot" aria-hidden="true"></span></div>
-              <h2 id="status-heading"></h2>
-              <div class="response-thread"><span class="thread-label">TripTrace response</span><p id="status-message"></p></div>
-              <div class="response-thread question-thread" id="clarification" hidden><span class="thread-label">A question for you</span><p id="clarification-question"></p><small>This demo doesn’t accept a reply yet.</small></div>
-              <p class="review-note" id="review-note" hidden>Sensitive item reports are reviewed by a person. No item match or return is confirmed here.</p>
-              <p class="case-reference" id="case-reference"></p>
-              <section id="case-history" aria-labelledby="history-heading" hidden>
-                <h3 id="history-heading">Case history</h3>
-                <ol id="history-list"></ol>
-              </section>
-              <button class="status-refresh" id="refresh-status" type="button" hidden>Check latest status <span aria-hidden="true">↻</span></button>
-              <p class="form-error" id="status-error" role="alert"></p>
+        <section class="role-panel role-card" id="claim-step" aria-labelledby="claim-heading" hidden>
+          <h2 id="claim-heading">Describe your item</h2>
+          <p class="card-copy">A short description helps us review your report. Avoid sharing sensitive details.</p>
+          <form id="claim-form">
+            <div class="field">
+              <label for="description">What did you leave behind?</label>
+              <textarea class="textarea" id="description" name="description" placeholder="For example, a small black bag" required></textarea>
             </div>
+
+            <div class="field">
+              <span class="field-label">Photo of the item <span class="subtle">(optional)</span></span>
+              <label class="dropzone" id="dropzone" for="item-image">
+                <span class="feature-icon"><i data-icon="upload"></i></span>
+                <span class="dropzone-text"><strong id="dropzone-title">Choose a photo or drop it here</strong><span id="image-hint">JPG, PNG or WebP. Avoid faces or documents.</span></span>
+                <input id="item-image" name="itemImage" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="image-hint upload-error">
+              </label>
+            </div>
+
+            <div class="consent" id="consent-section" hidden>
+              <p class="consent-message"><i data-icon="shield-check"></i> Please upload only an image relevant to your report. Avoid images containing faces, personal documents, or other sensitive information.</p>
+              <label class="check" for="image-consent">
+                <input id="image-consent" name="imageConsent" type="checkbox" value="true">
+                <span>I consent to my uploaded image being processed for this demo’s lost-item report.</span>
+              </label>
+            </div>
+
+            <p class="form-error" id="upload-error" role="alert"></p>
+
+            <div class="role-actions">
+              <button class="btn btn--primary" type="submit"><span>Submit report</span><i data-icon="arrow-right"></i></button>
+            </div>
+          </form>
+        </section>
+
+        <section class="role-panel role-card response-card" id="status-step" aria-labelledby="status-heading" aria-live="polite" tabindex="-1" hidden>
+          <h2 id="status-heading"></h2>
+          <div class="response-thread"><span class="thread-label"><i data-icon="sparkles"></i> TripTrace response</span><p id="status-message"></p></div>
+          <div class="response-thread question-thread" id="clarification" hidden><span class="thread-label"><i data-icon="help"></i> A question for you</span><p id="clarification-question"></p><small>This demo doesn’t accept a reply yet.</small></div>
+          <div class="callout callout--warn" id="review-note" hidden><i data-icon="users"></i><div><strong>A person is reviewing this</strong><p>Sensitive item reports are reviewed by a person. No item match or return is confirmed here.</p></div></div>
+          <dl class="role-summary" id="passenger-summary" hidden>
+            <div><dt>Case reference</dt><dd class="mono" id="case-reference"></dd></div>
+          </dl>
+          <section id="case-history" aria-labelledby="history-heading" hidden>
+            <h3 id="history-heading" class="eyebrow">Case history</h3>
+            <ol class="timeline" id="history-list"></ol>
           </section>
-        </div>
-      </div>
+          <div class="role-actions" id="status-actions" hidden>
+            <button class="btn" id="refresh-status" type="button"><i data-icon="refresh"></i><span>Check latest status</span></button>
+          </div>
+        </section>
+      </section>
     </main>
   </body>
 </html>

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#040605">
+    <title>Passenger conversation — TripTrace AI</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/components.css">
+    <link rel="stylesheet" href="/css/motion.css">
+    <link rel="stylesheet" href="/css/pages/passenger.css">
+    <script src="/js/ui.js" defer></script>
+    <script src="/js/conversation.js" defer></script>
+  </head>
+  <body class="passenger-page" data-aurora="calm">
+    <header data-topbar data-active="passenger"></header>
+    <main class="container passenger-layout page-enter">
+      <section class="passenger-intro" aria-labelledby="intro-title">
+        <h1 id="intro-title" class="intro-title"><span data-copy="intro"></span> <span class="accent-italic" data-copy="introEmphasis"></span></h1>
+        <p class="lede" data-copy="introBody"></p>
+        <div class="callout callout--neutral">
+          <i data-icon="info"></i>
+          <p data-copy="demoNotice"></p>
+        </div>
+        <a class="btn btn--sm" href="/passenger/" data-copy="sampleTrips"></a>
+      </section>
+
+      <div class="passenger-workspace">
+        <section class="glass card-pad step-card" aria-labelledby="trip-heading">
+          <h2 id="trip-heading" data-copy="tripHeading"></h2>
+          <div class="field">
+            <label for="language" data-copy="language"></label>
+            <select id="language" class="input" dir="auto">
+              <option value="en" lang="en">English</option>
+              <option value="ar" lang="ar">العربية</option>
+            </select>
+          </div>
+          <form id="trip-form">
+            <div class="field">
+              <label for="trip-id" data-copy="tripId"></label>
+              <input class="input mono" id="trip-id" name="tripId" dir="ltr" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+            </div>
+            <div class="conversation-actions">
+              <button class="btn btn--primary" type="submit" data-copy="findTrip"></button>
+              <button class="btn" id="demo-trip" type="button" data-copy="createTrip"></button>
+            </div>
+            <p class="form-error" id="trip-error" role="alert"></p>
+          </form>
+        </section>
+
+        <section class="glass card-pad step-card" id="claim-step" aria-labelledby="claim-heading" hidden>
+          <h2 id="claim-heading" data-copy="claimHeading"></h2>
+          <form id="claim-form">
+            <div class="field">
+              <label for="description" data-copy="descriptionLabel"></label>
+              <textarea class="textarea" id="description" name="description" dir="auto" maxlength="500" required></textarea>
+            </div>
+            <button class="btn btn--primary" type="submit"><span data-copy="sendClaim"></span></button>
+            <p class="form-error" id="claim-error" role="alert"></p>
+          </form>
+        </section>
+
+        <section class="glass card-pad step-card response-card" id="status-step" aria-labelledby="status-heading" tabindex="-1" hidden>
+          <h2 id="status-heading" data-copy="conversation"></h2>
+          <ol id="conversation" class="conversation" role="log" aria-labelledby="status-heading"></ol>
+          <form id="clarification" hidden>
+            <div class="field">
+              <label for="clarification-reply" data-copy="replyLabel"></label>
+              <textarea class="textarea" id="clarification-reply" name="reply" dir="auto" maxlength="499" aria-describedby="clarification-question" required></textarea>
+            </div>
+            <button class="btn btn--primary" type="submit"><span data-copy="sendReply"></span></button>
+            <p class="form-error" id="reply-error" role="alert"></p>
+          </form>
+          <p class="case-reference"><span data-copy="caseReference"></span> <bdi class="mono" id="case-reference" dir="ltr"></bdi></p>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

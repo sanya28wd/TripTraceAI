@@ -156,3 +156,15 @@ No stable field or status change is required. For consistent future validation, 
 - Manual-review reasons: `driver_reported_no_item`, `driver_requested_help`, `sensitive_item`, `claim_without_detection`.
 
 Until the team accepts that vocabulary, both fields remain strings under the current contract.
+
+## Phase 5 simulated detection
+
+| From | To | Trigger | Audit event |
+| --- | --- | --- | --- |
+| `detected` | `driver_alerted` | Privacy approves the upload and the simulator returns a candidate | `driver_alerted` |
+| `detected` | `closed` | Privacy approves the upload and the simulator returns no item | `detection_no_item` |
+| `detected` | `detected` | Privacy processing is temporarily unavailable during simulation | `privacy_check_failed` |
+
+Simulator no-item creates no alert. A driver reporting no item on an existing
+alert uses the existing driver transition to `manual_review`. Persistent
+acknowledgement and actions follow the same rules as the scripted driver demo.

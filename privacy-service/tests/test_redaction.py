@@ -65,13 +65,18 @@ def test_document_filled_and_screen_pixelated_not_black():
     assert out[55:85, 110:180].any()  # mosaic keeps colour, so a phone stays recognisable
 
 
-def test_pixelate_destroys_fine_detail():
+def fine_detail_png() -> tuple[bytes, np.ndarray]:
     rng = np.random.default_rng(0)
-    noisy = Image.fromarray(rng.integers(0, 256, (120, 200, 3), dtype=np.uint8))
+    original = rng.integers(0, 256, (120, 200, 3), dtype=np.uint8)
     buffer = io.BytesIO()
-    noisy.save(buffer, "PNG")
+    Image.fromarray(original).save(buffer, "PNG")
+    return buffer.getvalue(), original
+
+
+def test_pixelate_destroys_fine_detail():
+    png, _ = fine_detail_png()
     screen = Region(SCREEN, "phone", 0.9, (20, 20, 180, 100))
-    result = redact_image(buffer.getvalue(), [FACE_DET(), OBJ_DET(screen)])
+    result = redact_image(png, [FACE_DET(), OBJ_DET(screen)])
     out = pixels(result)[24:96, 30:170]  # interior, away from edges
     assert len(np.unique(out.reshape(-1, 3), axis=0)) <= 40  # a handful of mosaic cells, not noise
 
@@ -158,9 +163,14 @@ def test_nan_box_fails_closed():
 
 def test_box_outside_image_is_clamped():
     face = Region(FACE, "face", 0.9, (-50, -50, 30, 30))
-    result = redact_image(make_image("PNG"), [FACE_DET(face), OBJ_DET()])
+    png, original = fine_detail_png()
+    result = redact_image(png, [FACE_DET(face), OBJ_DET()])
     assert result.status == "passed"
-    assert (pixels(result)[0:30, 0:30] == 0).all()
+    out = pixels(result)
+    assert not np.array_equal(out[0, 0], original[0, 0])
+    assert len(np.unique(out[:30, :30].reshape(-1, 3), axis=0)) <= 25
+    np.testing.assert_array_equal(out[43:, :], original[43:, :])
+    np.testing.assert_array_equal(out[:, 43:], original[:, 43:])
 
 
 def test_report_has_counts_and_no_pixels():
@@ -179,11 +189,13 @@ def client(detectors):
 
 def test_api_passed_returns_redacted_image():
     face = Region(FACE, "face", 0.9, (80, 30, 120, 70))
-    response = client([FACE_DET(face), OBJ_DET()]).post("/v1/redact", content=make_image("PNG"), headers={"Content-Type": "image/png"})
+    png, original = fine_detail_png()
+    response = client([FACE_DET(face), OBJ_DET()]).post("/v1/redact", content=png, headers={"Content-Type": "image/png"})
     body = response.json()
     assert response.status_code == 200 and body["status"] == "passed"
     out = np.asarray(Image.open(io.BytesIO(base64.b64decode(body["imageBase64"]))).convert("RGB"))
-    assert (out[30:70, 80:120] == 0).all()
+    assert len(np.unique(out[30:70, 80:120].reshape(-1, 3), axis=0)) <= 25
+    np.testing.assert_array_equal(out[:, :74], original[:, :74])
 
 
 def test_api_failed_has_no_image():

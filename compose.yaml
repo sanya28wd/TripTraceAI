@@ -2,7 +2,7 @@ services:
   web:
     image: nginx:1.27-alpine
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:80"
     volumes:
       - "./web:/usr/share/nginx/html:ro"
       - "./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro"
@@ -13,13 +13,17 @@ services:
     build:
       context: ./api
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
-      DATA_DIR: /app/storage
-      REDACTION_URL: http://privacy:8100
-      LLM_BASE_URL: http://host.docker.internal:11434
-      LLM_MODEL: qwen3-vl:8b-instruct
-      LLM_TIMEOUT_MS: "180000"
+      - TRIPTRACE_SIMULATED_DETECTION=${TRIPTRACE_SIMULATED_DETECTION:-0}
+      - DATA_DIR=/app/storage
+      - REDACTION_URL=http://privacy:8100
+      - LLM_PROVIDER=${LLM_PROVIDER:-ollama}
+      - LLM_BASE_URL=${LLM_BASE_URL:-http://host.docker.internal:11434}
+      - LLM_MODEL
+      - LLM_TIMEOUT_MS
+      - OPENAI_API_KEY
+      - OPENAI_MODEL
     volumes:
       - "api-data:/app/storage"
     depends_on:

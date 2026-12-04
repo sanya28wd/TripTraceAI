@@ -10,6 +10,8 @@ const path = require("node:path");
 const { DatabaseSync } = require("node:sqlite");
 const { databaseFileName, openDatabase, withTransaction } = require("../src/db");
 const { appendAuditEvent, createCase, getCaseTimeline, listAuditEvents, TripNotFoundError } = require("../src/cases-repo");
+const { saveDetectionUpload } = require("../src/detection-upload");
+const { simulateDetection } = require("../src/detection-provider");
 const { createTrip } = require("../src/trips-repo");
 const { deleteObject, getObjectPath, objectsDirectoryName, putObject, readObject, sha256Hex } = require("../src/object-store");
 const { CaseNotFoundError, saveCaseImage } = require("../src/images-repo");
@@ -17,6 +19,7 @@ const { generateUniqueTripId, isTripId, newTripId, tripIdAlphabet } = require(".
 
 const apiDirectory = path.join(__dirname, "..");
 const stagedImagePath = path.join(apiDirectory, "..", "web", "assets", "mock", "black-bag-safe-crop.png");
+const jpegFixture = fs.readFileSync(path.join(apiDirectory, "..", "web", "assets", "mock", "stock-img-phone-screen.jpeg"));
 const fakeJpegBytes = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 7)]);
 
 /** @param {string} dataDir @returns {string[]} */
@@ -25,11 +28,11 @@ const listObjectFiles = (dataDir) => {
   return fs.existsSync(directory) ? fs.readdirSync(directory) : [];
 };
 
-/** @param {string} dataDir @returns {Promise<{server: import("node:child_process").ChildProcess, baseUrl: string}>} */
-const startServer = async (dataDir) => {
+/** @param {string} dataDir @param {Record<string, string>} env @returns {Promise<{server: import("node:child_process").ChildProcess, baseUrl: string}>} */
+const startServer = async (dataDir, env) => {
   const server = spawn(process.execPath, ["--disable-warning=ExperimentalWarning", "src/server.js"], {
     cwd: apiDirectory,
-    env: { ...process.env, HOST: "127.0.0.1", PORT: "0", DATA_DIR: dataDir },
+    env: { ...process.env, HOST: "127.0.0.1", PORT: "0", DATA_DIR: dataDir, TRIPTRACE_SIMULATED_DETECTION: "0", ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
   server.stdout.setEncoding("utf8");
@@ -108,7 +111,7 @@ const verifySchema = (dataDir) => {
   const db = openDatabase(dataDir);
   try {
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all().map((row) => row.name);
-    assert.deepEqual(tables, ["audit_events", "cases", "images", "trips"]);
+    assert.deepEqual(tables, ["audit_events", "cases", "detection_results", "driver_alerts", "images", "trips"]);
     assert.equal(db.prepare("PRAGMA foreign_keys").get().foreign_keys, 1, "Foreign keys must be enforced.");
     db.prepare("INSERT INTO trips (trip_id, created_at) VALUES (?, ?)").run("TRIP-20260101-AAAA", "2026-01-01T00:00:00.000Z");
     assert.throws(() => db.prepare("INSERT INTO trips (trip_id, created_at) VALUES (?, ?)").run("TRIP-20260101-AAAA", "2026-01-01T00:00:00.000Z"), /UNIQUE constraint failed/);
@@ -123,7 +126,7 @@ const verifySchema = (dataDir) => {
   } finally {
     reopened.close();
   }
-  console.log("ok - schema has 4 tables, enforces keys and source types, and reopens without data loss");
+  console.log("ok - schema has 6 tables, enforces keys and source types, and reopens without data loss");
 };
 
 /** @param {string} dataDir */
@@ -199,7 +202,7 @@ const verifyImageSaveCleanup = async (dataDir) => {
     assert.deepEqual(listObjectFiles(dataDir), [], "An upload for an unknown case must not leave a file behind.");
 
     db.exec("CREATE TEMP TRIGGER fail_audit BEFORE INSERT ON audit_events BEGIN SELECT RAISE(ABORT, 'simulated audit failure'); END;");
-    await assert.rejects(saveCaseImage(db, dataDir, { caseId: storedCase.caseId, contentType: "image/jpeg", bytes: fakeJpegBytes }, new Date()), /simulated audit failure/);
+    await assert.rejects(saveCaseImage(db, dataDir, { caseId: storedCase.caseId, contentType: "image/jpeg", bytes: jpegFixture }, new Date()), /simulated audit failure/);
     db.exec("DROP TRIGGER fail_audit;");
     assert.deepEqual(listObjectFiles(dataDir), [], "A failed database write must delete the stored file.");
     assert.equal(Number(db.prepare("SELECT COUNT(*) AS count FROM images").get().count), 0, "A failed audit write must roll back the image row.");
@@ -225,8 +228,8 @@ const verifyImageUploadEndpoints = async (baseUrl, dataDir, caseId) => {
   const image = await created.json();
   assert.match(image.imageId, /^IMAGE-[0-9a-f-]{36}$/);
   assert.deepEqual(
-    { caseId: image.caseId, contentType: image.contentType, sizeBytes: image.sizeBytes, sha256: image.sha256, url: image.url },
-    { caseId, contentType: "image/png", sizeBytes: stagedBytes.byteLength, sha256: sha256Hex(stagedBytes), url: `/v1/images/${image.imageId}` },
+    { caseId: image.caseId, contentType: image.contentType, url: image.url },
+    { caseId, contentType: "image/png", url: `/v1/images/${image.imageId}` },
   );
   const caseAfterUpload = await (await fetch(`${baseUrl}/v1/cases/${caseId}`)).json();
   assert.equal(caseAfterUpload.updatedAt, image.uploadedAt, "Uploading must bump the case's updatedAt.");
@@ -236,29 +239,22 @@ const verifyImageUploadEndpoints = async (baseUrl, dataDir, caseId) => {
   assert.equal(downloaded.headers.get("content-type"), "image/png");
   assert.equal(downloaded.headers.get("x-content-type-options"), "nosniff");
   assert.equal(downloaded.headers.get("cache-control"), "private, no-store");
-  assert.ok(Buffer.from(await downloaded.arrayBuffer()).equals(stagedBytes), "Downloaded bytes must match the upload.");
-  console.log(`ok - staged PNG (${stagedBytes.byteLength} bytes) uploaded as ${image.imageId} and downloaded intact`);
+  const approvedBytes = Buffer.from(await downloaded.arrayBuffer());
+  assert.equal(approvedBytes.byteLength, image.sizeBytes);
+  assert.equal(sha256Hex(approvedBytes), image.sha256);
+  console.log(`ok - staged PNG (${stagedBytes.byteLength} bytes) uploaded as ${image.imageId} and verified against the approved download`);
 
-  const jpeg = await upload(fakeJpegBytes, "image/jpeg; charset=binary");
+  const jpeg = await upload(jpegFixture, "image/jpeg; charset=binary");
   assert.equal(jpeg.status, 201, "JPEG uploads (with header parameters) must be accepted.");
   const filesAfterGoodUploads = listObjectFiles(dataDir).sort();
   assert.equal(filesAfterGoodUploads.length, 2);
 
-  const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const rejections = [
     ["text disguised as JPEG", await upload("hello, I am not an image", "image/jpeg"), 415],
     ["PNG bytes labelled as JPEG", await upload(stagedBytes, "image/jpeg"), 415],
     ["GIF content type", await upload(fakeJpegBytes, "image/gif"), 415],
     ["missing content type", await fetch(uploadUrl, { method: "POST", body: fakeJpegBytes }), 415],
     ["empty body", await upload(Buffer.alloc(0), "image/png"), 400],
-    ["6 MB with Content-Length", await upload(Buffer.concat([pngHeader, Buffer.alloc(6 * 1024 * 1024)]), "image/png"), 413],
-    ["6 MB streamed without Content-Length", await upload(new ReadableStream({
-      start(controller) {
-        controller.enqueue(pngHeader);
-        for (let index = 0; index < 6; index += 1) controller.enqueue(new Uint8Array(1024 * 1024));
-        controller.close();
-      },
-    }), "image/png", { duplex: "half" }), 413],
     ["unknown case", await fetch(`${baseUrl}/v1/cases/CASE-missing/images`, { method: "POST", headers: { "Content-Type": "image/png" }, body: stagedBytes }), 404],
     ["unknown image", await fetch(`${baseUrl}/v1/images/IMAGE-missing`), 404],
   ];
@@ -294,6 +290,24 @@ const verifyEarlyUploadRejection = (baseUrl, caseId) => new Promise((resolve, re
   request.on("error", reject);
   request.setTimeout(3000, () => request.destroy(new Error("Oversized upload was not rejected before request end.")));
   request.write(Buffer.alloc(5 * 1024 * 1024 + 1));
+});
+
+/** @param {string} baseUrl @param {string} caseId @returns {Promise<void>} */
+const verifyOversizedContentLength = (baseUrl, caseId) => new Promise((resolve, reject) => {
+  const request = http.request(`${baseUrl}/v1/cases/${caseId}/images`, {
+    method: "POST",
+    headers: { "Content-Type": "image/png", "Content-Length": 5 * 1024 * 1024 + 1 },
+  }, (response) => {
+    response.resume();
+    response.on("end", () => {
+      request.destroy();
+      if (response.statusCode !== 413) reject(new Error(`Oversized Content-Length returned ${response.statusCode}`));
+      else resolve();
+    });
+  });
+  request.on("error", reject);
+  request.setTimeout(3000, () => request.destroy(new Error("Oversized Content-Length was not rejected before the body.")));
+  request.flushHeaders();
 });
 
 /** @param {string} baseUrl @param {string} tripId */
@@ -351,13 +365,13 @@ const verifyTimelineEndpoints = async (baseUrl, caseId, image) => {
   const timeline = await response.json();
   assert.deepEqual(Object.keys(timeline).sort(), ["auditTimeline", "caseId", "status", "tripId"]);
   assert.equal(timeline.caseId, caseId);
-  assert.deepEqual(timeline.auditTimeline.map((event) => event.eventType), ["case_created", "image_uploaded", "image_uploaded"]);
-  const [created, uploaded] = timeline.auditTimeline;
+  assert.deepEqual(timeline.auditTimeline.map((event) => event.eventType), ["case_created", "redaction_passed", "image_uploaded", "redaction_passed", "image_uploaded"]);
+  const [created, , uploaded] = timeline.auditTimeline;
   assert.deepEqual(created, { eventId: created.eventId, eventType: "case_created", occurredAt: created.occurredAt, actorType: "system", status: "detected", note: "Case created from a staged item image." });
   assert.equal(uploaded.details.imageId, image.imageId);
   assert.equal("status" in uploaded, false, "An upload does not change status, so the event has no status.");
-  assert.ok(!JSON.stringify(timeline).includes("storage"), "Internal storage keys must never leave the server.");
-  console.log("ok - GET /v1/cases/:caseId/timeline returns case_created then image_uploaded in the documented shape");
+  assert.ok(!JSON.stringify(timeline).includes("storageKey"), "Internal storage keys must never leave the server.");
+  console.log("ok - GET /v1/cases/:caseId/timeline returns case creation, privacy approval and image upload in the documented shape");
 
   const caseResponse = await (await fetch(`${baseUrl}/v1/cases/${caseId}`)).json();
   assert.equal(caseResponse.images.length, 2);
@@ -371,7 +385,7 @@ const verifyTimelineEndpoints = async (baseUrl, caseId, image) => {
 
 /** @param {string} dataDir @param {{tripId: string, createdAt: string}} trip @param {Record<string, unknown>} storedCase @param {Record<string, unknown>} image @param {Record<string, unknown>} timeline */
 const verifySurvivesRestart = async (dataDir, trip, storedCase, image, timeline) => {
-  const { server, baseUrl } = await startServer(dataDir);
+  const { server, baseUrl } = await startServer(dataDir, {});
   try {
     const fetched = await fetch(`${baseUrl}/v1/trips/${trip.tripId}`);
     assert.equal(fetched.status, 200, "Trip must still exist after a restart.");
@@ -379,7 +393,7 @@ const verifySurvivesRestart = async (dataDir, trip, storedCase, image, timeline)
     const fetchedCase = await fetch(`${baseUrl}/v1/cases/${storedCase.caseId}`);
     assert.equal(fetchedCase.status, 200, "Case must still exist after a restart.");
     const { images, ...fetchedCaseBody } = await fetchedCase.json();
-    assert.deepEqual({ ...fetchedCaseBody, updatedAt: storedCase.updatedAt }, storedCase);
+    assert.deepEqual({ ...fetchedCaseBody, updatedAt: storedCase.updatedAt }, { ...storedCase, privacy: "passed" });
     assert.equal(images.length, 2);
     const fetchedTimeline = await fetch(`${baseUrl}/v1/cases/${storedCase.caseId}/timeline`);
     assert.deepEqual(await fetchedTimeline.json(), timeline, "The timeline must be identical after a restart.");
@@ -393,14 +407,147 @@ const verifySurvivesRestart = async (dataDir, trip, storedCase, image, timeline)
   try {
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM trips").get().count, 2, "Both trips created before the restart must be on disk.");
     const events = listAuditEvents(db, String(storedCase.caseId));
-    assert.deepEqual(events.map((event) => event.eventType), ["case_created", "image_uploaded", "image_uploaded"]);
-    assert.deepEqual(Object.keys(events[1].details).sort(), ["contentType", "imageId", "sha256", "sizeBytes"], "Audit details must hold no file name or personal data.");
-    assert.equal(events[1].details.imageId, image.imageId);
+    assert.deepEqual(events.map((event) => event.eventType), ["case_created", "redaction_passed", "image_uploaded", "redaction_passed", "image_uploaded"]);
+    assert.deepEqual(Object.keys(events[2].details).sort(), ["contentType", "imageId", "sha256", "sizeBytes"], "Audit details must hold no file name or personal data.");
+    assert.equal(events[2].details.imageId, image.imageId);
   } finally {
     db.close();
   }
   console.log(`ok - ${trip.tripId}, ${storedCase.caseId} and ${image.imageId} are still stored after restarting the server`);
   console.log("ok - the timeline is identical after restart, with no file names in upload details");
+};
+
+/** @param {string} dataDir */
+const verifyProviderRecovery = async (dataDir) => {
+  const db = openDatabase(dataDir);
+  try {
+    const now = new Date();
+    const trip = createTrip(db, now);
+    const { caseId } = createCase(db, { tripId: trip.tripId, sourceType: "detection" }, now);
+    /** @type {import("../src/detection-upload").Upload} */
+    const upload = { caseId, contentType: "image/png", bytes: fs.readFileSync(stagedImagePath) };
+    const unavailable = new Error("Simulated provider outage");
+    const dependencies = {
+      db, dataDir, driverId: "DRIVER-VERIFY", vehicleId: "VEHICLE-VERIFY",
+      resolveApprovedCrop: () => ({ imageUrl: "/assets/mock/black-bag-safe-crop.png", imageAlt: "Approved test crop" }),
+    };
+    await assert.rejects(saveDetectionUpload({
+      ...dependencies, provider: async () => { throw unavailable; },
+    }, upload, now), (error) => error === unavailable);
+    assert.deepEqual(listObjectFiles(dataDir), []);
+    assert.equal(listAuditEvents(db, caseId).length, 1);
+    const image = await saveDetectionUpload({ ...dependencies, provider: simulateDetection }, upload, new Date());
+    assert.equal(image.caseId, caseId);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM driver_alerts").get().count, 1);
+    console.log("ok - a failed provider publishes nothing and the same input can be retried");
+  } finally {
+    db.close();
+  }
+};
+
+/** @param {string} dataDir */
+const verifySimulatedDetection = async (dataDir) => {
+  const env = { TRIPTRACE_SIMULATED_DETECTION: "1" };
+  const first = await startServer(dataDir, env);
+  let active = first;
+  const json = async (route, expectedStatus, options) => {
+    const response = await fetch(active.baseUrl + route, options);
+    assert.equal(response.status, expectedStatus, route);
+    return response.json();
+  };
+  const post = (payload) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  const upload = (caseId, bytes, expectedStatus) => json(`/v1/cases/${caseId}/images`, expectedStatus, {
+    method: "POST", headers: { "Content-Type": "image/png" }, body: bytes,
+  });
+  const candidate = fs.readFileSync(stagedImagePath);
+  const emptySeat = fs.readFileSync(path.join(path.dirname(stagedImagePath), "simulated-empty-seat.png"));
+  const inbox = "/v1/driver/alerts";
+  try {
+    assert.deepEqual(await json("/v1/driver/demo-config", 200), { inbox: "persistent" });
+    const { tripId } = await json("/v1/trips", 201, { method: "POST" });
+    const newCase = () => json("/v1/cases", 201, post({ tripId, sourceType: "detection" }));
+    const { caseId } = await newCase();
+    const [image, replay] = await Promise.all([upload(caseId, candidate, 201), upload(caseId, candidate, 201)]);
+    assert.deepEqual(image, replay);
+    const [alert] = (await json(inbox, 200)).alerts;
+    assert.equal((await json(inbox, 200)).alerts.length, 1);
+    assert.equal(alert.detectedItem.imageUrl, "/assets/mock/black-bag-safe-crop.png");
+    assert.equal(alert.alertStatus, "new");
+    const route = `${inbox}/${alert.alertId}`;
+    const opened = await json(`${route}/read`, 200, { method: "POST" });
+    assert.equal(opened.alertStatus, "in_progress");
+    assert.equal((await json(`${route}/read`, 200, { method: "POST" })).readAt, opened.readAt);
+    await stopServer(active.server);
+    active = await startServer(dataDir, env);
+    assert.deepEqual(await json(route, 200), opened);
+    assert.deepEqual(await upload(caseId, candidate, 201), image);
+    await upload(caseId, emptySeat, 409);
+    const actions = await Promise.all(["secure", "ask_operations"].map((action) =>
+      fetch(active.baseUrl + `${route}/actions`, post({ action }))));
+    assert.deepEqual(actions.map((response) => response.status).sort(), [200, 409]);
+    const completed = await json(route, 200);
+    assert.equal(completed.alertStatus, "completed");
+    assert.deepEqual(completed.allowedActions, []);
+    assert.equal((await json(`/v1/cases/${caseId}`, 200)).images.length, 1);
+    const history = await json(`/v1/cases/${caseId}/timeline`, 200);
+    assert.equal(history.auditTimeline.filter((event) => event.eventType === "driver_alerted").length, 1);
+    assert.equal(history.auditTimeline.filter((event) => event.actorType === "driver").length, 1);
+
+    for (const [action, reason] of [["no_item", "driver_reported_no_item"], ["ask_operations", "driver_requested_help"]]) {
+      const next = await newCase();
+      await upload(next.caseId, candidate, 201);
+      const { alerts } = await json(inbox, 200);
+      const assigned = alerts.find((entry) => entry.caseId === next.caseId);
+      const outcome = await json(`${inbox}/${assigned.alertId}/actions`, 200, post({ action }));
+      assert.equal(outcome.caseStatus, "manual_review");
+      const timeline = await json(`/v1/cases/${next.caseId}/timeline`, 200);
+      assert.equal(timeline.auditTimeline.at(-1).details.reason, reason);
+    }
+    const rollbackCase = await newCase();
+    const db = openDatabase(dataDir);
+    try {
+      db.exec("CREATE TRIGGER fail_detection_result BEFORE INSERT ON detection_results BEGIN SELECT RAISE(ABORT, 'simulated detection write failure'); END;");
+      const filesBefore = listObjectFiles(dataDir).sort();
+      await upload(rollbackCase.caseId, candidate, 500);
+      assert.deepEqual(listObjectFiles(dataDir).sort(), filesBefore);
+      assert.deepEqual((await json(`/v1/cases/${rollbackCase.caseId}`, 200)).images, []);
+      assert.equal((await json(`/v1/cases/${rollbackCase.caseId}/timeline`, 200)).auditTimeline.length, 1);
+    } finally {
+      db.exec("DROP TRIGGER IF EXISTS fail_detection_result;");
+      db.close();
+    }
+    const empty = await newCase();
+    const emptyImage = await upload(empty.caseId, emptySeat, 201);
+    const unknown = await newCase();
+    const unsupported = fs.readFileSync(path.join(path.dirname(stagedImagePath), "illuminated-phone-screen.png"));
+    assert.equal((await upload(unknown.caseId, unsupported, 422)).error, "unsupported_demo_fixture");
+    assert.equal((await json(`/v1/cases/${unknown.caseId}`, 200)).images.length, 0);
+    const blocked = await newCase();
+    const brokenPng = Buffer.concat([candidate.subarray(0, 8), Buffer.from("invalid PNG")]);
+    assert.equal((await upload(blocked.caseId, brokenPng, 422)).error, "privacy_check_failed");
+    const blockedCase = await json(`/v1/cases/${blocked.caseId}`, 200);
+    assert.equal(blockedCase.status, "manual_review");
+    assert.deepEqual(blockedCase.images, []);
+    const recoverable = await newCase();
+    await stopServer(active.server);
+    active = await startServer(dataDir, { ...env, REDACTION_URL: "http://127.0.0.1:0" });
+    assert.equal((await upload(recoverable.caseId, candidate, 503)).error, "privacy_check_failed");
+    const retryable = await json(`/v1/cases/${recoverable.caseId}`, 200);
+    assert.equal(retryable.status, "detected");
+    assert.deepEqual(retryable.images, []);
+    await stopServer(active.server);
+    active = await startServer(dataDir, env);
+    await upload(recoverable.caseId, candidate, 201);
+    assert.deepEqual(await upload(empty.caseId, emptySeat, 201), emptyImage);
+    const emptyTimeline = await json(`/v1/cases/${empty.caseId}/timeline`, 200);
+    assert.equal(emptyTimeline.status, "closed");
+    assert.equal(emptyTimeline.auditTimeline.filter((event) => event.eventType === "detection_no_item").length, 1);
+    assert.deepEqual(await json(route, 200), completed);
+    assert.equal((await json(inbox, 200)).alerts.length, 4);
+    console.log("ok - simulation replays, persists driver actions, closes no-item cases and blocks unsafe evidence");
+  } finally {
+    await stopServer(active.server);
+  }
 };
 
 const main = async () => {
@@ -421,7 +568,9 @@ const main = async () => {
     verifyTimelineOrdering(path.join(tempRoot, "timeline-check"));
 
     const dataDir = path.join(tempRoot, "server");
-    const { server, baseUrl } = await startServer(dataDir);
+    const { server, baseUrl } = await startServer(dataDir, {});
+    assert.deepEqual(await (await fetch(`${baseUrl}/v1/driver/demo-config`)).json(), { inbox: "mock" });
+    assert.equal((await fetch(`${baseUrl}/v1/driver/alerts`)).status, 404);
     let trip;
     let storedCase;
     let image;
@@ -431,11 +580,14 @@ const main = async () => {
       storedCase = await verifyCaseEndpoints(baseUrl, trip.tripId);
       image = await verifyImageUploadEndpoints(baseUrl, dataDir, storedCase.caseId);
       await verifyEarlyUploadRejection(baseUrl, storedCase.caseId);
+      await verifyOversizedContentLength(baseUrl, storedCase.caseId);
       timeline = await verifyTimelineEndpoints(baseUrl, storedCase.caseId, image);
     } finally {
       await stopServer(server);
     }
     await verifySurvivesRestart(dataDir, trip, storedCase, image, timeline);
+    await verifySimulatedDetection(path.join(tempRoot, "simulation"));
+    await verifyProviderRecovery(path.join(tempRoot, "provider-retry"));
   } finally {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   }

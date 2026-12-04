@@ -6,22 +6,28 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { openDatabase } = require("./db");
 const { createTrip, getTrip } = require("./trips-repo");
-const { appendAuditEvent, caseSourceTypes, createCase, getCase, getCaseTimeline, isCaseSourceType, TripNotFoundError } = require("./cases-repo");
-const { bytesMatchContentType, CaseNotFoundError, getServableImage, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, readServableImage, saveCaseImage } = require("./images-repo");
-const { getObjectPath, sha256Hex } = require("./object-store");
+const { caseSourceTypes, createCase, getCase, getCaseTimeline, isCaseSourceType, TripNotFoundError } = require("./cases-repo");
+const { bytesMatchContentType, CaseNotFoundError, getServableImage, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, saveCaseImage } = require("./images-repo");
+const { getObjectPath } = require("./object-store");
 const { describeEvidence } = require("./evidence-describer");
 const { maxClaimChars, parseClaim } = require("./claim-parser");
-const {claimFieldNames, evidenceFieldNames, validateStrict } = require("./structured-schemas");
+const { createCaseModels } = require("./case-models");
 const { createRateLimiter } = require("./rate-limiter");
+const { driverActions, driverTransitions, outcomeMessages } = require("./driver-actions");
+const { createDriverInbox } = require("./driver-alerts-repo");
+
+const { simulateDetection, UnsupportedFixtureError } = require("./detection-provider");
+const { DetectionConflictError, saveDetectionUpload } = require("./detection-upload");
 
 const Busboy = require("busboy");
 const port = Number(process.env.PORT ?? 8000);
 const host = process.env.HOST ?? "0.0.0.0";
+const simulateUploads = process.env.TRIPTRACE_SIMULATED_DETECTION === "1";
 const mockCasesPath = path.join(__dirname, "..", "mock-data", "cases.json");
 const dataDir = process.env.DATA_DIR ?? path.join(__dirname, "..", "storage");
 
 /** @typedef {"detected" | "claim_submitted" | "clarification_needed" | "matched" | "driver_alerted" | "secured" | "manual_review" | "closed"} CaseStatus */
-/** @typedef {"secure" | "no_item" | "ask_operations"} DriverAction */
+/** @typedef {import("./driver-actions").DriverAction} DriverAction */
 /** @typedef {"new" | "in_progress" | "completed"} AlertStatus */
 /** @typedef {{imageUrl: string, imageAlt: string, privacyStatus: "passed" | "failed" | "pending", crop: {width: number, height: number}}} SafeItemImage */
 /** @typedef {{category: string, colour: string, seatAreaHint: string, confidence: number|null, boundingBox: object|null, noItem: boolean, modelVersion: string|null, image?: SafeItemImage}} DetectedItem */
@@ -59,7 +65,11 @@ const dataDir = process.env.DATA_DIR ?? path.join(__dirname, "..", "storage");
 
 const demoDriver = Object.freeze({ driverId: "DRIVER-MOCK-001", name: "Demo Driver" });
 const demoVehicle = Object.freeze({ vehicleId: "VEHICLE-MOCK-204", label: "Vehicle DXB-204" });
-const driverActions = Object.freeze(["secure", "no_item", "ask_operations"]);
+const simulatedCrop = Object.freeze({
+  imageUrl: "/assets/mock/black-bag-safe-crop.png",
+  imageAlt: "Synthetic close crop of a plain black shoulder bag on a blurred fabric seat.",
+});
+const resolveSimulatedCrop = () => simulatedCrop;
 const imageRejectedMessage = "Only JPEG or PNG images up to 5 MB are accepted.";
 const privacyBlockedMessage = "This image could not be safely processed, so it was not saved. Operations has been notified.";
 
@@ -130,6 +140,63 @@ const readJsonBodyLimited = async (request, limitBytes) => {
     return JSON.parse(bytes.toString("utf8"));
   } catch {
     throw new Error("Request body must be valid JSON.");
+  }
+};
+
+/**
+ * @param {http.IncomingMessage} request
+ * @param {http.ServerResponse} response
+ * @returns {Promise<unknown>}
+ */
+const readModelBody = async (request, response) => {
+  const contentType = (request.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
+    sendJson(response, 415, { error: "unsupported_content_type", message: "Request must use application/json." });
+    return undefined;
+  }
+  try {
+    return await readJsonBodyLimited(request, 16 * 1024);
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) sendJson(response, 413, { error: "request_too_large" });
+    else sendJson(response, 400, { error: "invalid_json" });
+    return undefined;
+  }
+};
+
+const modelMessages = {
+  evidence: {
+    failed: "The evidence image could not be described.",
+    invalid: "The model returned an invalid evidence description.",
+  },
+  claim: {
+    failed: "The passenger claim could not be parsed.",
+    invalid: "The model returned an invalid passenger claim.",
+  },
+};
+
+/** @typedef {ReturnType<typeof createCaseModels>} CaseModels */
+/**
+ * @param {http.ServerResponse} response
+ * @param {Awaited<ReturnType<CaseModels["describe"] | CaseModels["parse"]>>} result
+ * @param {{failed: string, invalid: string}} messages
+ * @returns {void}
+ */
+const sendModelResult = (response, result, messages) => {
+  switch (result.status) {
+    case "ok":
+      return sendJson(response, 200, result.payload);
+    case "failed": {
+      const unavailable = ["llm_unavailable", "llm_not_configured"].includes(result.reason);
+      return sendJson(response, unavailable ? 503 : 502, { error: result.reason, message: messages.failed });
+    }
+    case "invalid_output":
+      return sendJson(response, 502, { error: "invalid_model_output", message: messages.invalid });
+    case "case_not_found":
+      return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
+    case "image_not_found":
+      return sendJson(response, 404, { error: "image_not_found", message: "No redaction-approved image exists for this case and image ID." });
+    case "image_read_failed":
+      return sendJson(response, 500, { error: "image_read_failed", message: "The stored image could not be read." });
   }
 };
 
@@ -330,10 +397,6 @@ const validateUploadedImage = (image) => {
   return null;
 };
 
-/** @param {unknown} value @returns {value is {tripId: string, description?: string, language?: string}} */
-const isClaimRequest = (value) => typeof value === "object" && value !== null
-  && "tripId" in value && typeof value.tripId === "string";
-
 /** @param {unknown} value @returns {value is {tripId: string, sourceType: import("./cases-repo").CaseSourceType}} */
 const isCreateCaseRequest = (value) => typeof value === "object" && value !== null
   && "tripId" in value && typeof value.tripId === "string"
@@ -341,7 +404,7 @@ const isCreateCaseRequest = (value) => typeof value === "object" && value !== nu
 
 /** @param {unknown} value @returns {value is {action: DriverAction}} */
 const isDriverActionRequest = (value) => typeof value === "object" && value !== null
-  && "action" in value && typeof value.action === "string" && driverActions.includes(value.action);
+  && "action" in value && typeof value.action === "string" && driverActions.some((action) => action === value.action);
 
 /** @param {MockCase} mockCase @returns {Record<string, unknown>} */
 const passengerCaseView = (mockCase) => ({
@@ -430,12 +493,7 @@ const transitionDriverCase = (mockCase, action, occurredAt, eventId) => {
   if (mockCase.status !== "driver_alerted") {
     throw new Error(`Case ${mockCase.caseId} cannot accept a driver action from status ${mockCase.status}.`);
   }
-  const transitions = {
-    secure: { status: "secured", eventType: "item_secured", note: "Driver confirmed the item is secure for operations guidance.", manualReviewReason: null },
-    no_item: { status: "manual_review", eventType: "manual_review_requested", note: "Driver reported that no item was found.", manualReviewReason: "driver_reported_no_item" },
-    ask_operations: { status: "manual_review", eventType: "manual_review_requested", note: "Driver requested help from operations.", manualReviewReason: "driver_requested_help" },
-  };
-  const transition = transitions[action];
+  const transition = driverTransitions[action];
   return {
     ...mockCase,
     status: transition.status,
@@ -462,6 +520,7 @@ const driverAlertView = (alert) => ({
 
 /** @param {{db: import("node:sqlite").DatabaseSync, dataDir: string}} dependencies @returns {http.RequestListener} */
 const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeEvidence, parseClaimService = parseClaim }) => {
+  const caseModels = createCaseModels({ db, dataDir, describeEvidenceService, parseClaimService });
   const describeLimiter = createRateLimiter({
     limit: Number(process.env.DESCRIBE_RATE_LIMIT ?? 5),
     windowMs: 60_000,
@@ -472,7 +531,7 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
     windowMs: 60_000,
   });
 
-    const enforceRateLimit = (limiter, request, response, scope) => {
+  const enforceRateLimit = (limiter, request, response, scope) => {
     // Use the direct TCP peer address. Do not trust arbitrary X-Forwarded-For headers.
     const clientIp = request.socket.remoteAddress ?? "unknown";
     const result = limiter.check(`${scope}:${clientIp}`);
@@ -508,6 +567,8 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
   const findAlert = (alertId) => alerts.find((alert) => alert.alertId === alertId && alert.assignedDriverId === demoDriver.driverId) ?? null;
   /** @param {MockAlert} nextAlert @returns {void} */
   const replaceAlert = (nextAlert) => { alerts = alerts.map((alert) => alert.alertId === nextAlert.alertId ? nextAlert : alert); };
+
+  const driverInbox = createDriverInbox(db, demoDriver.driverId);
 
   return async (request, response) => {
     const requestUrl = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
@@ -553,107 +614,56 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
       if (bytes.byteLength === 0) return sendJson(response, 400, { error: "empty_image", message: "The request did not include an image." });
       if (!bytesMatchContentType(bytes, contentType)) return sendJson(response, 415, { error: "unsupported_image_type", message: imageRejectedMessage });
       try {
-        return sendJson(response, 201, await saveCaseImage(db, dataDir, { caseId, contentType, bytes }, new Date()));
+        const upload = { caseId, contentType, bytes };
+        const now = new Date();
+        const image = simulateUploads && getCase(db, caseId)?.sourceType === "detection"
+          ? await saveDetectionUpload({
+            db, dataDir, provider: simulateDetection, driverId: demoDriver.driverId, vehicleId: demoVehicle.vehicleId, resolveApprovedCrop: resolveSimulatedCrop,
+          }, upload, now)
+          : await saveCaseImage(db, dataDir, upload, now);
+        return sendJson(response, 201, image);
       } catch (error) {
         if (error instanceof CaseNotFoundError) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
+        if (error instanceof UnsupportedFixtureError) return sendJson(response, 422, { error: "unsupported_demo_fixture", message: error.message });
+        if (error instanceof DetectionConflictError) return sendJson(response, 409, { error: "detection_conflict", message: error.message });
         if (error instanceof PrivacyBlockedError) {
-          return sendJson(response, error.unavailable ? 503 : 422, { error: "privacy_check_failed", message: privacyBlockedMessage });
+          const message = simulateUploads && error.unavailable && getCase(db, caseId)?.status === "detected"
+            ? "Privacy processing is temporarily unavailable. No image was saved. Try the upload again."
+            : privacyBlockedMessage;
+          return sendJson(response, error.unavailable ? 503 : 422, { error: "privacy_check_failed", message });
         }
         throw error;
       }
 
     }
     const describeMatch = requestUrl.pathname.match(/^\/v1\/cases\/([^/]+)\/describe$/);
-
     if (request.method === "POST" && describeMatch) {
       const caseId = decodeURIComponent(describeMatch[1]);
       if (!enforceRateLimit(describeLimiter, request, response, "describe")) return;
-
-      const contentType = (request.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
-      if (contentType !== "application/json") return sendJson(response, 415, { error: "unsupported_content_type", message: "Request must use application/json." });
-
-      let body;
-      try { body = await readJsonBodyLimited(request, 16 * 1024); }
-      catch (error) {
-        if (error instanceof PayloadTooLargeError) return sendJson(response, 413, { error: "request_too_large" });
-        return sendJson(response, 400, { error: "invalid_json" });
+      const body = await readModelBody(request, response);
+      if (body === undefined) return;
+      if (typeof body !== "object" || body === null || Array.isArray(body) || Object.keys(body).length !== 1
+        || !("imageId" in body) || typeof body.imageId !== "string" || body.imageId.trim() === "") {
+        return sendJson(response, 400, { error: "invalid_describe_request", message: "A non-empty imageId is required." });
       }
-
-      if (typeof body !== "object" || body === null || Array.isArray(body) || Object.keys(body).length !== 1 || typeof body.imageId !== "string" || body.imageId.trim() === "") return sendJson(response, 400, { error: "invalid_describe_request", message: "A non-empty imageId is required." });
       if (body.imageId.length > 128) return sendJson(response, 400, { error: "invalid_image_id" });
-      if (getCase(db, caseId) === null) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
-
-      let storedImage;
-      try { storedImage = await readServableImage(db, dataDir, body.imageId); }
-      catch { return sendJson(response, 500, { error: "image_read_failed", message: "The stored image could not be read." }); }
-
-      if (storedImage === null || storedImage.image.caseId !== caseId) return sendJson(response, 404, { error: "image_not_found", message: "No redaction-approved image exists for this case and image ID." });
-
-      const occurredAt = new Date().toISOString();
-      const inputDetails = { imageId: storedImage.image.imageId, sha256: storedImage.image.sha256, contentType: storedImage.image.contentType, sizeBytes: storedImage.image.sizeBytes, redactionStatus: "passed" };
-
-      let outcome;
-      try { outcome = await describeEvidenceService({ bytes: storedImage.bytes, contentType: storedImage.image.contentType }); }
-      catch { outcome = { status: "failed", reason: "model_error" }; }
-
-      if (outcome.status !== "ok") {
-        appendAuditEvent(db, { caseId, eventType: "evidence_description_failed", occurredAt, actorType: "model", status: "failed", note: "Evidence description did not complete.", details: { input: inputDetails, reason: outcome.reason } });
-        const unavailable = ["llm_unavailable", "llm_not_configured"].includes(outcome.reason);
-        return sendJson(response, unavailable ? 503 : 502, { error: outcome.reason, message: "The evidence image could not be described." });
-      }
-
-      const checked = validateStrict(evidenceFieldNames, outcome.evidence);
-      if (!checked.ok) {
-        appendAuditEvent(db, { caseId, eventType: "evidence_description_failed", occurredAt, actorType: "model", status: "failed", note: "Evidence description failed output validation.", details: { input: inputDetails, reason: "invalid_evidence_schema" } });
-        return sendJson(response, 502, { error: "invalid_model_output", message: "The model returned an invalid evidence description." });
-      }
-
-      appendAuditEvent(db, { caseId, eventType: "evidence_described", occurredAt, actorType: "model", status: "completed", note: "Evidence image was described and validated.", details: { input: inputDetails, output: checked.value, routingHint: outcome.routingHint, promptVersion: outcome.promptVersion, model: outcome.model } });
-      return sendJson(response, 200, { caseId, imageId: storedImage.image.imageId, evidence: checked.value, routingHint: outcome.routingHint, promptVersion: outcome.promptVersion, model: outcome.model });
+      return sendModelResult(response, await caseModels.describe(caseId, body.imageId), modelMessages.evidence);
     }
-    const parseClaimMatch = requestUrl.pathname.match(/^\/v1\/cases\/([^/]+)\/parse-claim$/);
 
+    const parseClaimMatch = requestUrl.pathname.match(/^\/v1\/cases\/([^/]+)\/parse-claim$/);
     if (request.method === "POST" && parseClaimMatch) {
       const caseId = decodeURIComponent(parseClaimMatch[1]);
       if (!enforceRateLimit(claimLimiter, request, response, "parse-claim")) return;
-
-      const contentType = (request.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
-      if (contentType !== "application/json") return sendJson(response, 415, { error: "unsupported_content_type", message: "Request must use application/json." });
-
-      let body;
-      try { body = await readJsonBodyLimited(request, 16 * 1024); }
-      catch (error) {
-        if (error instanceof PayloadTooLargeError) return sendJson(response, 413, { error: "request_too_large" });
-        return sendJson(response, 400, { error: "invalid_json" });
+      const body = await readModelBody(request, response);
+      if (body === undefined) return;
+      if (typeof body !== "object" || body === null || Array.isArray(body) || Object.keys(body).length !== 1
+        || !("description" in body) || typeof body.description !== "string" || body.description.trim() === "") {
+        return sendJson(response, 400, { error: "invalid_claim_request", message: "A non-empty description is required." });
       }
-
-      if (typeof body !== "object" || body === null || Array.isArray(body) || Object.keys(body).length !== 1 || typeof body.description !== "string" || body.description.trim() === "") return sendJson(response, 400, { error: "invalid_claim_request", message: "A non-empty description is required." });
 
       const description = body.description.trim();
       if (description.length > maxClaimChars) return sendJson(response, 400, { error: "claim_too_long", message: `Description must not exceed ${maxClaimChars} characters.` });
-      if (getCase(db, caseId) === null) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
-
-      const occurredAt = new Date().toISOString();
-      const inputDetails = { sha256: sha256Hex(Buffer.from(description, "utf8")), characterCount: description.length };
-
-      let outcome;
-      try { outcome = await parseClaimService(description); }
-      catch { outcome = { status: "failed", reason: "model_error" }; }
-
-      if (outcome.status !== "ok") {
-        appendAuditEvent(db, { caseId, eventType: "claim_parse_failed", occurredAt, actorType: "model", status: "failed", note: "Passenger claim parsing did not complete.", details: { input: inputDetails, reason: outcome.reason } });
-        const unavailable = ["llm_unavailable", "llm_not_configured"].includes(outcome.reason);
-        return sendJson(response, unavailable ? 503 : 502, { error: outcome.reason, message: "The passenger claim could not be parsed." });
-      }
-
-      const checked = validateStrict(claimFieldNames, outcome.claim);
-      if (!checked.ok) {
-        appendAuditEvent(db, { caseId, eventType: "claim_parse_failed", occurredAt, actorType: "model", status: "failed", note: "Passenger claim failed output validation.", details: { input: inputDetails, reason: "invalid_claim_schema" } });
-        return sendJson(response, 502, { error: "invalid_model_output", message: "The model returned an invalid passenger claim." });
-      }
-
-      appendAuditEvent(db, { caseId, eventType: "claim_parsed", occurredAt, actorType: "model", status: "completed", note: "Passenger claim was parsed and validated.", details: { input: inputDetails, output: checked.value, routingHint: outcome.routingHint, promptVersion: outcome.promptVersion, model: outcome.model } });
-      return sendJson(response, 200, { caseId, claim: checked.value, routingHint: outcome.routingHint, promptVersion: outcome.promptVersion, model: outcome.model });
+      return sendModelResult(response, await caseModels.parse(caseId, description), modelMessages.claim);
     }
 
     const timelineMatch = requestUrl.pathname.match(/^\/v1\/cases\/([^/]+)\/timeline$/);
@@ -682,6 +692,32 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
       if (storedCase === null) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
       // Images are included so the case-history screen needs one request, not two.
       return sendJson(response, 200, { ...storedCase, images: listCaseImages(db, storedCase.caseId) });
+    }
+
+    if (request.method === "GET" && requestUrl.pathname === "/v1/driver/demo-config") {
+      return sendJson(response, 200, { inbox: simulateUploads ? "persistent" : "mock" });
+    }
+    if (simulateUploads && request.method === "GET" && requestUrl.pathname === "/v1/driver/alerts") {
+      return sendJson(response, 200, { alerts: driverInbox.list() });
+    }
+    const persistentAlertMatch = requestUrl.pathname.match(/^\/v1\/driver\/alerts\/([^/]+)(?:\/(read|actions))?$/);
+    if (simulateUploads && persistentAlertMatch) {
+      const [, encodedAlertId, operation] = persistentAlertMatch;
+      const alertId = decodeURIComponent(encodedAlertId);
+      const alert = driverInbox.get(alertId);
+      if (alert === null) return sendJson(response, 404, { error: "alert_not_found", message: "No assigned alert exists for this ID." });
+      if (request.method === "GET" && operation === undefined) return sendJson(response, 200, alert);
+      if (request.method === "POST" && operation === "read") {
+        return sendJson(response, 200, driverInbox.acknowledge(alertId, new Date().toISOString()));
+      }
+      if (request.method === "POST" && operation === "actions") {
+        /** @type {unknown} */ let body;
+        try { body = await readJsonBody(request); } catch (error) { return sendJson(response, 400, { error: "invalid_json", message: error instanceof Error ? error.message : "Invalid JSON." }); }
+        if (!isDriverActionRequest(body)) return sendJson(response, 400, { error: "invalid_driver_action", message: "A supported driver action is required." });
+        const completed = driverInbox.complete(alertId, body.action, new Date().toISOString());
+        if (completed === null) return sendJson(response, 409, { error: "driver_action_not_available", message: "This alert has already been completed." });
+        return sendJson(response, 200, completed);
+      }
     }
 
     if (request.method === "GET" && requestUrl.pathname === "/v1/mock/driver/session") {
@@ -717,7 +753,6 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
       if (mockCase === null || !hasSafeDriverEvidence(mockCase)) return sendJson(response, 409, { error: "driver_action_not_available", message: "This alert no longer has safe item evidence." });
       const occurredAt = new Date().toISOString();
       const nextCase = transitionDriverCase(mockCase, body.action, occurredAt, `EVENT-MOCK-${randomUUID()}`);
-      const outcomeMessages = { secure: "Item secured. Operations will provide next steps.", no_item: "No item found was recorded. Operations has been asked to review.", ask_operations: "Your operations help request has been recorded." };
       const nextAlert = { ...latestAlert, updatedAt: occurredAt, readAt: latestAlert.readAt ?? occurredAt, alertStatus: "completed", caseStatus: nextCase.status, allowedActions: [], outcomeMessage: outcomeMessages[body.action] };
       replaceCase(nextCase);
       replaceAlert(nextAlert);
