@@ -1,73 +1,56 @@
 "use strict";
 
-/**
- * Thin client for the Anthropic Messages API. Strict JSON comes from forcing one tool call whose
- * input_schema is our schema: the reply is a tool_use block, not prose that must be parsed.
- *
- * Like redaction-client.js it never throws. Any outage, timeout or odd reply becomes
- * {status: "failed", reason}, so callers fail closed.
- *
- * Environment:
- *   ANTHROPIC_API_KEY  required; without it every call fails with "llm_not_configured"
- *   LLM_MODEL          default "claude-sonnet-5-5" (must support images for the evidence describer)
- *   LLM_TIMEOUT_MS     default 30000
- *   LLM_BASE_URL       default "https://api.anthropic.com" (tests point this at a local server)
- */
+const { Agent, Runner } = require("@openai/agents");
 
 /** @typedef {{status: "ok", data: unknown, model: string}} LlmOk */
 /** @typedef {{status: "failed", reason: string}} LlmFailed */
 /**
  * @typedef {object} StructuredRequest
  * @property {string} system
- * @property {object[]} content Anthropic content blocks for the single user message
+ * @property {object[]} content
  * @property {string} toolName
- * @property {string} toolDescription
  * @property {object} inputSchema
  * @property {number} [maxTokens]
  */
 /** @typedef {(request: StructuredRequest) => Promise<LlmOk | LlmFailed>} CallStructured */
 
-/** @param {string} reason @returns {LlmFailed} */
-const failed = (reason) => ({ status: "failed", reason });
+const runner = new Runner({ tracingDisabled: true });
 
 /** @type {CallStructured} */
-const callStructured = async ({ system, content, toolName, toolDescription, inputSchema, maxTokens = 400 }) => {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return failed("llm_not_configured");
-  const baseUrl = process.env.LLM_BASE_URL ?? "https://api.anthropic.com";
-  const model = process.env.LLM_MODEL ?? "claude-sonnet-5-5";
-  const timeoutMs = Number(process.env.LLM_TIMEOUT_MS ?? 30000);
+const callStructured = async ({ system, content, toolName, inputSchema, maxTokens = 400 }) => {
+  if (!process.env.OPENAI_API_KEY) return { status: "failed", reason: "llm_not_configured" };
+  const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
+  const timeoutMs = Number(process.env.LLM_TIMEOUT_MS || 30000);
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 4294967295) {
+    return { status: "failed", reason: "llm_not_configured" };
+  }
 
-  let response;
   try {
-    response = await fetch(`${baseUrl}/v1/messages`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
-      body: JSON.stringify({
-        model,
-        max_tokens: maxTokens,
-        system,
-        messages: [{ role: "user", content }],
-        tools: [{ name: toolName, description: toolDescription, input_schema: inputSchema }],
-        tool_choice: { type: "tool", name: toolName },
-      }),
+    const agent = new Agent({
+      name: toolName,
+      instructions: system,
+      model,
+      modelSettings: { maxTokens, store: false },
+      outputType: { type: "json_schema", name: toolName, strict: true, schema: inputSchema },
+    });
+    const message = content.map((item) => {
+      if (item.type === "text") return { type: "input_text", text: item.text };
+      if (item.type === "image" && item.source?.type === "base64") {
+        return { type: "input_image", image: `data:${item.source.media_type};base64,${item.source.data}` };
+      }
+      throw new TypeError("Unsupported model input content");
+    });
+    const result = await runner.run(agent, [{ role: "user", content: message }], {
+      maxTurns: 1,
       signal: AbortSignal.timeout(timeoutMs),
     });
-  } catch {
-    return failed("llm_unavailable");
+    if (result.finalOutput === undefined || result.finalOutput === null) return { status: "failed", reason: "llm_bad_response" };
+    return { status: "ok", data: result.finalOutput, model };
+  } catch (error) {
+    const status = typeof error?.status === "number" ? error.status : undefined;
+    console.warn("OpenAI agent request failed", { model, errorType: error?.name, status });
+    return { status: "failed", reason: status && status < 500 && status !== 429 ? "llm_rejected" : "llm_unavailable" };
   }
-  if (!response.ok) return failed(response.status === 429 || response.status >= 500 ? "llm_unavailable" : "llm_rejected");
-
-  /** @type {any} */ let payload;
-  try {
-    payload = await response.json();
-  } catch {
-    return failed("llm_bad_response");
-  }
-  if (payload?.stop_reason === "max_tokens" || !Array.isArray(payload?.content)) return failed("llm_bad_response");
-  const block = payload.content.find((/** @type {any} */ item) => item?.type === "tool_use" && item.name === toolName);
-  if (block === undefined || typeof block.input !== "object" || block.input === null) return failed("llm_bad_response");
-  return { status: "ok", data: block.input, model: typeof payload.model === "string" ? payload.model : model };
 };
 
 module.exports = { callStructured };
