@@ -17,6 +17,8 @@ services:
     environment:
       DATA_DIR: /app/storage
       REDACTION_URL: http://privacy:8100
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
     volumes:
       - "api-data:/app/storage"
     depends_on:

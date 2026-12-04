@@ -50,6 +50,8 @@ The `api-data` Docker volume stores SQLite data and image objects. Removing the 
 
 ## Demo UI and mock data
 
+The claim parsing and redacted-image description endpoints use the OpenAI Agents SDK. Set `OPENAI_API_KEY` in your shell before starting Compose. Set `OPENAI_MODEL` to override `gpt-4.1-mini` with a model that supports structured outputs and image input. Claim text and redacted images are sent to OpenAI; SDK tracing and response storage are disabled. Keep credentials out of the repository.
+
 - Passenger demo: `http://localhost:8080/passenger/`
 - Driver demo: `http://localhost:8080/driver/`
 
