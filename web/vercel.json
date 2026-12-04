@@ -7,6 +7,7 @@
     { "source": "/passenger/", "destination": "/passenger.html" },
     { "source": "/conversation/", "destination": "/conversation.html" },
     { "source": "/driver/", "destination": "/driver.html" },
-    { "source": "/results/", "destination": "/results.html" }
+    { "source": "/results/", "destination": "/results.html" },
+    { "source": "/operations/", "destination": "/operations.html" }
   ]
 }

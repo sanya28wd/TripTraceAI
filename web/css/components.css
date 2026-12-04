@@ -640,3 +640,8 @@
   50% { transform: translate3d(48cqw, 50cqh, 0) rotate(-22deg) scale(1.1); opacity: 1; }
   100% { transform: translate3d(92cqw, 14cqh, 0) rotate(-30deg) scale(0.85); opacity: 0.45; }
 }
+
+@media (max-width: 400px) {
+  .nav { gap: 0; }
+  .nav a { min-width: 60px; padding-inline: var(--space-1); }
+}

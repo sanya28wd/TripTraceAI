@@ -80,6 +80,7 @@
     { id: "passenger", href: "/passenger/", label: "Passenger", icon: "user" },
     { id: "driver", href: "/driver/", label: "Driver", icon: "car" },
     { id: "results", href: "/results/", label: "Results", icon: "dashboard" },
+    { id: "operations", href: "/operations/", label: "Operations", icon: "shield-check" },
   ];
 
   const renderTopbar = () => {
