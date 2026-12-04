@@ -1,9 +1,23 @@
+
 "use strict";
 
-const { Agent, MaxTurnsExceededError, ModelBehaviorError, ModelRefusalError, Runner } = require("@openai/agents");
+/**
+ * Thin client for the local Ollama API.
+ *
+ * Uses Ollama's /api/chat endpoint with JSON Schema structured output.
+ * Supports text and base64 image content blocks.
+ *
+ * Never throws. Failures return { status: "failed", reason }.
+ *
+ * Environment:
+ *   LLM_MODEL       default "qwen3-vl:8b-instruct"
+ *   LLM_BASE_URL    default "http://localhost:11434"
+ *   LLM_TIMEOUT_MS default 60000
+ */
 
 /** @typedef {{status: "ok", data: unknown, model: string}} LlmOk */
 /** @typedef {{status: "failed", reason: string}} LlmFailed */
+
 /**
  * @typedef {object} StructuredRequest
  * @property {string} system
@@ -12,47 +26,150 @@ const { Agent, MaxTurnsExceededError, ModelBehaviorError, ModelRefusalError, Run
  * @property {object} inputSchema
  * @property {number} [maxTokens]
  */
+
 /** @typedef {(request: StructuredRequest) => Promise<LlmOk | LlmFailed>} CallStructured */
 
-const runner = new Runner({ tracingDisabled: true });
+/** @param {string} reason */
+const failed = (reason) => ({ status: "failed", reason });
+
+/**
+ * Converts Anthropic-style content blocks into Ollama's message format.
+ * Ollama accepts text in content and base64 images in images.
+ */
+const convertContent = (content) => {
+  const textParts = [];
+  const images = [];
+
+  for (const block of content ?? []) {
+    if (block.type === "text" && typeof block.text === "string") {
+      textParts.push(block.text);
+      continue;
+    }
+
+    if (
+      block.type === "image" &&
+      block.source?.type === "base64" &&
+      typeof block.source.data === "string"
+    ) {
+      images.push(block.source.data);
+      continue;
+    }
+
+    return null;
+  }
+
+  return {
+    content: textParts.join("\n"),
+    images,
+  };
+};
 
 /** @type {CallStructured} */
-const callStructured = async ({ system, content, toolName, inputSchema, maxTokens = 400 }) => {
-  if (!process.env.OPENAI_API_KEY) return { status: "failed", reason: "llm_not_configured" };
-  const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
-  const timeoutMs = Number(process.env.LLM_TIMEOUT_MS || 30000);
-  const agent = new Agent({
-    name: toolName,
-    instructions: system,
-    model,
-    modelSettings: { maxTokens, store: false },
-    outputType: { type: "json_schema", name: toolName, strict: true, schema: inputSchema },
-  });
-  const message = content.map((item) => {
-    if (item.type === "text") return { type: "input_text", text: item.text };
-    if (item.type === "image" && item.source?.type === "base64") {
-      return { type: "input_image", image: `data:${item.source.media_type};base64,${item.source.data}` };
-    }
-    throw new TypeError("Unsupported model input content");
-  });
+const callStructured = async ({
+  system,
+  content,
+  toolName,
+  toolDescription,
+  inputSchema,
+  maxTokens = 400,
+}) => {
+  const baseUrl = (process.env.LLM_BASE_URL ?? "http://localhost:11434")
+    .replace(/\/+$/, "");
+
+  const model = process.env.LLM_MODEL ?? "qwen3-vl:8b-instruct";
+  const timeoutMs = Number(process.env.LLM_TIMEOUT_MS ?? 60000);
+
+  const converted = convertContent(content);
+
+  if (!converted) return failed("llm_invalid_request");
+
+  const systemPrompt = [
+    system,
+    `You must return a valid JSON object matching the supplied schema.`,
+    `Task: ${toolName}.`,
+    `Description: ${toolDescription}.`,
+    `Return JSON only. Do not include markdown or explanatory text.`,
+  ].join("\n\n");
+
+  let response;
+
   try {
-    const result = await runner.run(agent, [{ role: "user", content: message }], {
-      maxTurns: 1,
+    response = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model,
+        stream: false,
+        messages: [
+          {
+            role: "system",
+            content: systemPrompt,
+          },
+          {
+            role: "user",
+            content: converted.content,
+            ...(converted.images.length > 0
+              ? { images: converted.images }
+              : {}),
+          },
+        ],
+        format: inputSchema,
+        keep_alive: "30m",          // keeps the model loaded between requests
+        options: {
+          temperature: 0,
+          num_predict: maxTokens,
+        },
+      }),
       signal: AbortSignal.timeout(timeoutMs),
     });
-    const actualModel = result.rawResponses.at(-1)?.providerData?.model;
-    if (result.finalOutput === undefined || result.finalOutput === null || typeof actualModel !== "string") {
-      return { status: "failed", reason: "llm_bad_response" };
-    }
-    return { status: "ok", data: result.finalOutput, model: actualModel };
-  } catch (error) {
-    const status = typeof error?.status === "number" ? error.status : undefined;
-    console.warn("OpenAI agent request failed", { model, errorType: error?.name, status });
-    if (error instanceof MaxTurnsExceededError || error instanceof ModelBehaviorError || error instanceof ModelRefusalError || error instanceof SyntaxError) {
-      return { status: "failed", reason: "llm_bad_response" };
-    }
-    return { status: "failed", reason: status && status < 500 && status !== 429 ? "llm_rejected" : "llm_unavailable" };
+  } catch {
+    return failed("llm_unavailable");
   }
+
+  if (!response.ok) {
+    return failed(
+      response.status === 429 || response.status >= 500
+        ? "llm_unavailable"
+        : "llm_rejected"
+    );
+  }
+
+  let payload;
+
+  try {
+    payload = await response.json();
+  } catch {
+    return failed("llm_bad_response");
+  }
+
+  const responseContent = payload?.message?.content;
+
+  if (
+    typeof responseContent !== "string" ||
+    responseContent.trim().length === 0
+  ) {
+    return failed("llm_bad_response");
+  }
+
+  let data;
+
+  try {
+    data = JSON.parse(responseContent);
+  } catch {
+    return failed("llm_bad_response");
+  }
+
+  if (typeof data !== "object" || data === null || Array.isArray(data)) {
+    return failed("llm_bad_response");
+  }
+
+  return {
+    status: "ok",
+    data,
+    model: typeof payload.model === "string" ? payload.model : model,
+  };
 };
 
 module.exports = { callStructured };
