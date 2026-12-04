@@ -11,7 +11,7 @@ Use synthetic or consented images during development. The redaction service can 
 - `privacy-service/` — FastAPI redaction gateway, YuNet face detector, YOLO-World object detector, redaction policy, and Python tests.
 - `docs/` — API contract, case schema and state transitions, handoff notes, and demo guidance.
 - `data/` — dataset documentation, labels, and development/held-out data directories.
-- `triptrace-redaction/INTEGRATION.md` — privacy pipeline integration notes.
+- `docs/` — screen flows, privacy and API contracts, and the Phase 7 matching rules.
 
 ## Prerequisites
 
@@ -53,14 +53,15 @@ The `api-data` Docker volume stores SQLite data and image objects. Removing the 
 - Scripted passenger demo: `http://localhost:8080/passenger/`
 - English and Arabic passenger conversation: `http://localhost:8080/conversation/` (requires the backend and configured model provider).
 - Driver demo: `http://localhost:8080/driver/`
+- Operations review checkpoint: `http://localhost:8080/operations/`
 
-The passenger UI uses scripted mock trips from `api/mock-data/cases.json` (for example, `TRIP-1001` and `TRIP-2003`). Rebuild the API service after editing that file so the updated data is copied into the container:
+For the passenger demo, export `OPENAI_API_KEY` in your shell before starting Compose. Set `OPENAI_MODEL` to override the default `gpt-4.1-mini`; the model must support structured outputs and image input. Keep credentials out of the repository. Claim text and redacted images are sent to OpenAI for processing; Agents SDK tracing and response storage are disabled.
 
-```sh
-docker compose up --build -d api
-```
+On the conversation page, choose **Create a demo trip** or enter an existing persistent Trip ID. Send a synthetic description in English or Arabic. If TripTrace asks for a detail, send one reply to add it to the same case. Keep the case reference if the conversation says a person needs to review the report.
 
-The mock UI submits claims to `/v1/mock/claims`. Its optional image upload is validated in memory and then discarded; **it does not call the privacy redaction pipeline**. Use the persistent API below to test redaction.
+The passenger conversation accepts text only. It stores a validated parse and a routing hint in the case audit. The mock API remains available for the scripted driver flow. When requests go through Nginx, the claim and evidence rate limits are shared across the demo web gateway.
+
+The Operations Review checkpoint runs on three synthetic fixtures covering a strong match, a clarification request, and a sensitive passport. Use synthetic notes. Decisions stay in the current tab and clarification requests are recorded locally. See the [Matching Rule Matrix](docs/MATCHING_RULE_MATRIX.md) for the proposed live matching and review contract.
 
 ## Test image redaction through the persistent API
 
@@ -176,7 +177,8 @@ the scripted mock inbox.
 - [Team handoff notes](docs/handoff-for-team.md)
 - [User journey](docs/user-journey.md)
 - [Demo story](docs/demo-story.md)
-- [Privacy integration notes](triptrace-redaction/INTEGRATION.md)
+- [Privacy and evidence contract](docs/phase-4-evidence-contract.md)
+- [Matching Rule Matrix](docs/MATCHING_RULE_MATRIX.md)
 
 ## Development data
 
