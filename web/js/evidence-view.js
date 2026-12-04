@@ -17,6 +17,7 @@
     bag: "Bag",
     wallet: "Wallet",
     passport_or_id: "Passport / ID",
+    card: "Card",
     medication: "Medication",
     electronics_small: "Small electronics",
     electronics_large: "Large electronics",
@@ -34,6 +35,7 @@
     bag: ["bag", true],
     wallet: ["wallet", true],
     passport_or_id: ["passport or ID", true],
+    card: ["card", true],
     medication: ["medication", false],
     electronics_small: ["small electronics", false],
     electronics_large: ["large electronics", false],
@@ -55,7 +57,7 @@
 
   const capitalise = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
-  const SENSITIVE = new Set(["wallet", "passport_or_id", "medication", "jewelry_or_valuable"]);
+  const SENSITIVE = new Set(["phone", "wallet", "passport_or_id", "card", "medication", "jewelry_or_valuable"]);
 
   // From data/labels/attribute-vocabulary.md (confidence_band).
   const BANDS = {
@@ -79,7 +81,7 @@
   const STEPS = ["upload", "redact", "detect", "result"];
   const pipeline = (states) => STEPS.map((step, index) => ({ step, state: states[index] }));
 
-  const categoryLabel = (id) => CATEGORIES[id] ?? null;
+  const categoryLabel = (id) => Object.hasOwn(CATEGORIES, id) ? CATEGORIES[id] : null;
   const lower = (text) => text.charAt(0).toLowerCase() + text.slice(1);
 
   const describeMasks = (maskedRegions) => {
@@ -111,8 +113,9 @@
   /** @param {object} item @returns {object|null} a display item, or null when the item is not safe to show */
   const viewItem = (item) => {
     const label = categoryLabel(item?.category);
-    const band = BANDS[item?.confidenceBand];
-    if (label === null || band === undefined) return null;
+    if (label === null || !Object.hasOwn(BANDS, item?.confidenceBand)) return null;
+    const band = BANDS[item.confidenceBand];
+    const seatAreaHint = Object.hasOwn(SEAT_LABELS, item.seatAreaHint) ? item.seatAreaHint : "unknown";
     const crop = item.crop && typeof item.crop.url === "string" && item.crop.url.length > 0
       ? { url: item.crop.url, alt: item.crop.alt || `Redacted crop of a ${lower(label)}` }
       : null;
@@ -120,8 +123,8 @@
       category: item.category,
       categoryLabel: label,
       colour: item.colour && item.colour !== "unknown" ? item.colour : null,
-      seatAreaHint: SEAT_LABELS[item.seatAreaHint] ? item.seatAreaHint : "unknown",
-      seatLabel: SEAT_LABELS[item.seatAreaHint] ?? SEAT_LABELS.unknown,
+      seatAreaHint,
+      seatLabel: SEAT_LABELS[seatAreaHint],
       band: item.confidenceBand,
       bandLabel: band.label,
       bandTone: band.tone,
@@ -215,12 +218,13 @@
     if (items.some((item) => item === null)) return invalid(record, "item_outside_taxonomy_or_band");
 
     const allLow = items.every((item) => item.band === "low");
-    const lead = items[0];
-    const anySensitive = items.some((item) => item.sensitive);
+    const sensitiveItem = items.find((item) => item.sensitive);
+    const anySensitive = sensitiveItem !== undefined;
+    const lead = sensitiveItem ?? items[0];
     const what = nounPhrase(lead);
     const was = lead.category === "keys" ? "were" : "was";
 
-    if (allLow) {
+    if (allLow && !anySensitive) {
       return {
         ...base,
         outcome: "low_confidence",
@@ -243,7 +247,7 @@
       icon: anySensitive ? "users" : "package",
       title: anySensitive ? `Sensitive item — ${lower(lead.categoryLabel)}` : `${lead.categoryLabel} detected`,
       explanation: anySensitive
-        ? `${capitalise(what)} ${was} detected near the ${lead.seatLabel}. ${lead.categoryLabel} is a sensitive category, so a person always reviews it before any next step.`
+        ? `The detector flagged ${what} near the ${lead.seatLabel}. ${lead.categoryLabel} is a sensitive category, so a person reviews it before any next step.`
         : `${capitalise(what)} ${was} detected near the ${lead.seatLabel}.${lead.crop ? " A redacted crop is ready for the driver alert." : ""}`,
       nextStep: anySensitive ? "Operations reviews this case before a driver is contacted." : "The driver can be alerted with the redacted crop and seat hint.",
       items,

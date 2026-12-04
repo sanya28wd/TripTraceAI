@@ -52,6 +52,16 @@ assert.equal(sensitive.outcome, "item");
 assert.equal(sensitive.items[0].sensitive, true);
 assert.equal(sensitive.chip, "Needs review");
 
+const mixed = byCase("CASE-4001");
+mixed.detection.items[0].confidenceBand = "low";
+for (const category of ["phone", "card"]) {
+  mixed.detection.items[1] = { ...mixed.detection.items[0], category };
+  const review = buildResultView(mixed);
+  assert.equal(review.chip, "Needs review");
+  assert.match(review.title, new RegExp(category));
+  assert.equal(review.items[1].sensitive, true);
+}
+
 // Pending redaction shows nothing yet.
 const pending = byCase("CASE-4001");
 pending.redaction = { status: "pending" };
@@ -61,6 +71,8 @@ assert.deepEqual(buildResultView(pending).items, []);
 // Invented categories, missing bands and unknown statuses fail visibly instead of being shown.
 const invented = byCase("CASE-4001");
 invented.detection.items[0].category = "unicorn";
+assert.equal(buildResultView(invented).outcome, "invalid");
+invented.detection.items[0].category = "constructor";
 assert.equal(buildResultView(invented).outcome, "invalid");
 const noBand = byCase("CASE-4001");
 delete noBand.detection.items[0].confidenceBand;

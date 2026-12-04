@@ -57,7 +57,7 @@ Implemented in `web/js/evidence-view.js` and tested by `node web/results-test.js
 | `detection.status = no_item` | **No item** with an explanation |
 | `detection.status = pending / not_run` | **Detecting** |
 | All items `low` | **Low confidence**. Never alerts a driver on its own. |
-| Any sensitive category (`wallet`, `passport_or_id`, `medication`, `jewelry_or_valuable`) | **Needs review** |
+| Any sensitive category (`phone`, `wallet`, `passport_or_id`, `card`, `medication`, `jewelry_or_valuable`) at any confidence band | **Needs review** |
 | Otherwise | **Item found** |
 | Unknown category, missing band, unexpected status | **Incomplete**. Nothing is guessed. |
 
