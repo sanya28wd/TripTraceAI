@@ -8,12 +8,14 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawn, spawnSync } = require("node:child_process");
+const { createHash } = require("node:crypto");
 const { DatabaseSync } = require("node:sqlite");
 
 const { openDatabase } = require("../src/db");
 const { createTrip } = require("../src/trips-repo");
+const { redactImage } = require("../src/redaction-client");
 const { createCase, getCase, listAuditEvents } = require("../src/cases-repo");
-const { CaseNotFoundError, getServableImage, listCaseImages, PrivacyBlockedError, saveCaseImage } = require("../src/images-repo");
+const { CaseNotFoundError, getServableImage, listCaseImages, PrivacyBlockedError, saveCaseImage, saveCaseImageTransaction } = require("../src/images-repo");
 
 const python = process.env.PYTHON ?? "python3";
 const serviceDir = path.join(__dirname, "..", "..", "privacy-service");
@@ -25,12 +27,34 @@ const run = (code, ...args) => {
   return result.stdout.trim();
 };
 
-// 200x100 orange JPEG. The fake detector's "face" is the central box x 80-120, y 30-70.
-const fixturePath = path.join(workDir, "cabin.jpg");
-run("from PIL import Image; import sys; Image.new('RGB',(200,100),(200,120,40)).save(sys.argv[1],'JPEG',quality=95)", fixturePath);
+// The central checkerboard represents fine detail inside the fake detector's face box.
+const fixturePath = path.join(workDir, "cabin.png");
+run(`
+from PIL import Image
+import sys
+
+image = Image.new("RGB", (200, 100), (200, 120, 40))
+for y in range(30, 70):
+    for x in range(80, 120):
+        level = 255 * ((x + y) % 2)
+        image.putpixel((x, y), (level, level, level))
+image.save(sys.argv[1])
+`, fixturePath);
 const originalBytes = fs.readFileSync(fixturePath);
-const centerPixel = (file) => run("from PIL import Image; import sys; print(Image.open(sys.argv[1]).convert('RGB').getpixel((100,50)))", file);
-const centerIsBlack = (file) => centerPixel(file) === "(0, 0, 0)";
+
+/** @param {string} file @returns {{center: number[], corner: number[]}} */
+const samplePixels = (file) => JSON.parse(run(`
+from PIL import Image
+import json
+import sys
+
+with Image.open(sys.argv[1]) as image:
+    rgb = image.convert("RGB")
+    print(json.dumps({
+        "center": [rgb.getpixel((x, 50))[0] for x in range(98, 103)],
+        "corner": rgb.getpixel((10, 10)),
+    }))
+`, file));
 
 let nextPort = 18100 + Math.floor(Math.random() * 500);
 /** Starts the gateway in a mode and points the Node client at it. Returns a stop function. */
@@ -51,7 +75,7 @@ const newHarness = (sourceType = "detection") => {
   const { tripId } = createTrip(db, new Date());
   const { caseId } = createCase(db, { tripId, sourceType }, new Date());
   const objectFiles = () => (fs.existsSync(path.join(dataDir, "objects")) ? fs.readdirSync(path.join(dataDir, "objects")) : []);
-  const upload = { caseId, contentType: "image/jpeg", bytes: originalBytes };
+  const upload = { caseId, contentType: "image/png", bytes: originalBytes };
   return { db, dataDir, caseId, objectFiles, upload };
 };
 const eventTypes = (db, caseId) => listAuditEvents(db, caseId).map((event) => event.eventType);
@@ -66,8 +90,14 @@ test("passed: only the redacted image is stored, and it is served and audited", 
     assert.equal(files.length, 1, "exactly one object, no temp or original copy");
     const storedPath = path.join(dataDir, "objects", files[0]);
     assert.notDeepEqual(fs.readFileSync(storedPath), originalBytes);
-    assert.equal(centerIsBlack(storedPath), true, "face region is black on disk");
-    assert.equal(image.sha256, require("node:crypto").createHash("sha256").update(fs.readFileSync(storedPath)).digest("hex"));
+    const original = samplePixels(fixturePath);
+    const redacted = samplePixels(storedPath);
+    assert.deepEqual(original.center, [0, 255, 0, 255, 0]);
+    const [cell] = redacted.center;
+    assert.ok(cell > 0 && cell < 255, "the mosaic cell averages the original fine detail");
+    assert.deepEqual(redacted.center, Array(5).fill(cell), "the detailed pixels are replaced by one mosaic cell");
+    assert.deepEqual(redacted.corner, original.corner, "pixels outside the face region are preserved");
+    assert.equal(image.sha256, createHash("sha256").update(fs.readFileSync(storedPath)).digest("hex"));
 
     assert.equal(getCase(db, caseId).privacy, "passed");
     assert.equal(listCaseImages(db, caseId).length, 1);
@@ -107,6 +137,34 @@ test("gateway down: blocked as retryable, nothing stored", async () => {
     return true;
   });
   assert.deepEqual(objectFiles(), []);
+});
+
+test("overlapping uploads preserve the audit order and the latest case timestamp", async () => {
+  const stop = await startGateway("ok");
+  const { db, dataDir, caseId, upload } = newHarness();
+  try {
+    const firstStarted = new Date(getCase(db, caseId).updatedAt);
+    const secondStarted = new Date(firstStarted.getTime() + 1);
+    const approved = await redactImage(upload);
+    assert.equal(approved.status, "passed");
+    const redaction = Promise.withResolvers();
+    const first = saveCaseImageTransaction(
+      db, dataDir, upload, firstStarted, () => redaction.promise, () => {}, () => false,
+    );
+    const rejectSecond = () => Promise.resolve({ status: "failed", reason: "redaction_unavailable" });
+    await assert.rejects(
+      saveCaseImageTransaction(db, dataDir, upload, secondStarted, rejectSecond, () => {}, () => false),
+      PrivacyBlockedError,
+    );
+    redaction.resolve(approved);
+    const stored = await first;
+    assert.equal(stored.uploadedAt, secondStarted.toISOString());
+    assert.equal(getCase(db, caseId).updatedAt, secondStarted.toISOString());
+    assert.deepEqual(eventTypes(db, caseId), ["case_created", "privacy_check_failed", "redaction_passed", "image_uploaded"]);
+  } finally {
+    db.close();
+    stop();
+  }
 });
 
 test("gateway without detectors (503): blocked", async () => {

@@ -1,5 +1,4 @@
-# Privacy gateway. NOT built or run in the authoring sandbox (downloads were blocked there):
-# build it once on your machine and check /health before the demo.
+# Privacy gateway with model assets installed at build time.
 FROM python:3.12-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends git curl libglib2.0-0 libxcb1 libgl1 \
@@ -20,6 +19,7 @@ RUN mkdir /models \
     && python build_vocab.py /models/triptrace-vocab.pt \
     && rm -f yolov8s-worldv2.pt
 
+ENV YOLO_AUTOINSTALL=false
 RUN useradd --system --no-create-home privacy
 USER privacy
 EXPOSE 8100

@@ -76,6 +76,12 @@ const imageFromRow = (row) => ({
 /** @param {StoredImage & {storageKey: string, redactionStatus: string}} image @returns {StoredImage} */
 const publicImage = ({ storageKey, redactionStatus, ...image }) => image;
 
+/** @param {Date} requestedAt @param {string} lastUpdate @returns {string} */
+const uploadTimestamp = (requestedAt, lastUpdate) => {
+  const occurredAt = requestedAt.toISOString();
+  return occurredAt < lastUpdate ? lastUpdate : occurredAt;
+};
+
 /**
  * Records that an upload was refused: the case's privacy state becomes "failed", a detected case
  * moves to manual_review (it must not reach a driver without safe evidence), and the reason goes
@@ -88,10 +94,10 @@ const publicImage = ({ storageKey, redactionStatus, ...image }) => image;
  * @returns {void}
  */
 const recordPrivacyBlock = (db, caseId, reason, now, decideReview) => {
-  const occurredAt = now.toISOString();
   withTransaction(db, () => {
     const current = getCase(db, caseId);
     if (current === null) throw new CaseNotFoundError(caseId);
+    const occurredAt = uploadTimestamp(now, current.updatedAt);
     const moveToReview = decideReview(current, new PrivacyBlockedError(reason));
     db.prepare("UPDATE cases SET privacy = 'failed', status = ?, updated_at = ? WHERE case_id = ?")
       .run(moveToReview ? "manual_review" : current.status, occurredAt, caseId);
@@ -140,11 +146,12 @@ const saveCaseImageTransaction = async (db, dataDir, { caseId, contentType, byte
 
   const stored = await putObject(dataDir, outcome.bytes);
   const imageId = newImageId();
-  const uploadedAt = now.toISOString();
-  const image = { imageId, caseId, contentType: storedContentType, sizeBytes: stored.sizeBytes, sha256: stored.sha256, uploadedAt, url: `/v1/images/${imageId}` };
   try {
-    withTransaction(db, () => {
-      if (getCase(db, caseId) === null) throw new CaseNotFoundError(caseId);
+    return withTransaction(db, () => {
+      const current = getCase(db, caseId);
+      if (current === null) throw new CaseNotFoundError(caseId);
+      const uploadedAt = uploadTimestamp(now, current.updatedAt);
+      const image = { imageId, caseId, contentType: storedContentType, sizeBytes: stored.sizeBytes, sha256: stored.sha256, uploadedAt, url: `/v1/images/${imageId}` };
       db.prepare(`INSERT INTO images (image_id, case_id, content_type, size_bytes, sha256, storage_key, uploaded_at, redaction_status, redaction_report_json)
         VALUES (?, ?, ?, ?, ?, ?, ?, 'passed', ?)`).run(
         imageId, caseId, storedContentType, stored.sizeBytes, stored.sha256, stored.storageKey, uploadedAt, JSON.stringify(report),
@@ -162,6 +169,7 @@ const saveCaseImageTransaction = async (db, dataDir, { caseId, contentType, byte
         details: { imageId, contentType: storedContentType, sizeBytes: stored.sizeBytes, sha256: stored.sha256 },
       });
       publish(image);
+      return image;
     });
   } catch (error) {
     try {
@@ -171,7 +179,6 @@ const saveCaseImageTransaction = async (db, dataDir, { caseId, contentType, byte
     }
     throw error;
   }
-  return image;
 };
 
 /** @type {(db: DatabaseSync, dataDir: string, upload: {caseId: string, contentType: ImageContentType, bytes: Uint8Array}, now: Date, redact?: import("./redaction-client").RedactImage) => Promise<StoredImage>} */
