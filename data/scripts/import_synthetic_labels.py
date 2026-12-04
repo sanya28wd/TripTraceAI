@@ -17,6 +17,7 @@ import hashlib
 import json
 import re
 import sys
+import tempfile
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -98,7 +99,8 @@ def import_labels(dataset: Path, archive: Path) -> None:
     if len(by_stem) != len(images):
         raise ValueError("Duplicate image stems in image-manifest.json")
     output: Path = dataset / "synthetic-labels"
-    output.mkdir(exist_ok=False)
+    if output.exists():
+        raise FileExistsError(f"Label output already exists: {output}")
     members: dict[tuple[str, str], bytes] = {}
     with zipfile.ZipFile(archive) as source:
         for info in source.infolist():
@@ -109,38 +111,45 @@ def import_labels(dataset: Path, archive: Path) -> None:
                 raise ValueError(f"Unexpected archive member: {info.filename}")
             if match[2] not in by_stem:
                 raise ValueError(f"Label has no staged image: {info.filename}")
-            members[(match[1], match[2])] = source.read(info)
+            key: tuple[str, str] = (match[1], match[2])
+            if key in members:
+                raise ValueError(f"Duplicate archive member: {info.filename}")
+            members[key] = source.read(info)
     missing: list[str] = [f"{folder}/{stem}" for folder in FOLDERS for stem in by_stem if (folder, stem) not in members]
     if missing:
         raise ValueError(f"{len(missing)} staged images lack labels, e.g. {missing[:5]}")
-    for folder in FOLDERS:
-        (output / folder).mkdir()
-    records: list[GroundTruth] = []
-    for stem, image in sorted(by_stem.items(), key=lambda item: item[1]["image"]):
-        files: dict[str, LabelFile] = {}
-        for folder, suffix in FOLDERS.items():
-            content: bytes = members[(folder, stem)]
-            relative: str = f"synthetic-labels/{folder}/{stem}{suffix}"
-            (dataset / relative).write_bytes(content)
-            files[folder] = {"path": relative, "sha256": hashlib.sha256(content).hexdigest()}
-        json.loads(members[("pose_oneFile_wholeImage", stem)])
-        boxes: list[Box] = parse_boxes(members[("boundingBoxes_wholeImage", stem)].decode("ascii"), image, stem)
-        records.append({"image": image["image"], "sha256": image["sha256"], "capture_group": image["capture_group"],
-            "source_scene_id": image["scene_id"], "filename_seat_labels": image["filename_seat_labels"], "boxes": boxes,
-            "everyday_object_boxes": sum(box["label"] == "everyday_object" for box in boxes), "files": files,
-            "annotation_status": "synthetic_ground_truth_imported",
-            "item_category": "unknown; everyday_object boxes need category review",
-            "split_assignment": "unassigned", "training_eligible": False})
-    (output / "ground-truth.jsonl").write_text("".join(json.dumps(record) + "\n" for record in records))
-    report: dict[str, object] = {"labels_archive": LABELS_DRIVE_FILE, "labels_archive_sha256": LABELS_ZIP_SHA256,
-        "images": len(records), "box_counts": dict(Counter(box["label"] for record in records for box in record["boxes"])),
-        "images_with_everyday_object": sum(record["everyday_object_boxes"] > 0 for record in records),
-        "box_format": "pixel x1,y1,x2,y2 in the source image frame",
-        "filename_agreement": "all images; occupied infant/child seats add a seat box",
-        "segmentation_colours": "not interpreted; legend not provided", "pose": "extracted; not interpreted",
-        "source_license_status": "not_provided_in_folder; confirm upstream provenance",
-        "training_authorized": False, "status": "synthetic_ground_truth_imported; category_review_pending"}
-    (output / "audit.json").write_text(json.dumps(report, indent=2) + "\n")
+    with tempfile.TemporaryDirectory(prefix=".synthetic-labels-", dir=dataset) as temporary:
+        staging: Path = Path(temporary) / output.name
+        staging.mkdir()
+        for folder in FOLDERS:
+            (staging / folder).mkdir()
+        records: list[GroundTruth] = []
+        for stem, image in sorted(by_stem.items(), key=lambda item: item[1]["image"]):
+            files: dict[str, LabelFile] = {}
+            for folder, suffix in FOLDERS.items():
+                content: bytes = members[(folder, stem)]
+                relative: str = f"synthetic-labels/{folder}/{stem}{suffix}"
+                (staging / folder / f"{stem}{suffix}").write_bytes(content)
+                files[folder] = {"path": relative, "sha256": hashlib.sha256(content).hexdigest()}
+            json.loads(members[("pose_oneFile_wholeImage", stem)])
+            boxes: list[Box] = parse_boxes(members[("boundingBoxes_wholeImage", stem)].decode("ascii"), image, stem)
+            records.append({"image": image["image"], "sha256": image["sha256"], "capture_group": image["capture_group"],
+                "source_scene_id": image["scene_id"], "filename_seat_labels": image["filename_seat_labels"], "boxes": boxes,
+                "everyday_object_boxes": sum(box["label"] == "everyday_object" for box in boxes), "files": files,
+                "annotation_status": "synthetic_ground_truth_imported",
+                "item_category": "unknown; everyday_object boxes need category review",
+                "split_assignment": "unassigned", "training_eligible": False})
+        (staging / "ground-truth.jsonl").write_text("".join(json.dumps(record) + "\n" for record in records))
+        report: dict[str, object] = {"labels_archive": LABELS_DRIVE_FILE, "labels_archive_sha256": LABELS_ZIP_SHA256,
+            "images": len(records), "box_counts": dict(Counter(box["label"] for record in records for box in record["boxes"])),
+            "images_with_everyday_object": sum(record["everyday_object_boxes"] > 0 for record in records),
+            "box_format": "pixel x1,y1,x2,y2 in the source image frame",
+            "filename_agreement": "all images; occupied infant/child seats add a seat box",
+            "segmentation_colours": "not interpreted; legend not provided", "pose": "extracted; not interpreted",
+            "source_license_status": "not_provided_in_folder; confirm upstream provenance",
+            "training_authorized": False, "status": "synthetic_ground_truth_imported; category_review_pending"}
+        (staging / "audit.json").write_text(json.dumps(report, indent=2) + "\n")
+        staging.rename(output)
     print(json.dumps({"event": "synthetic_labels_imported", **report}), flush=True)
 
 

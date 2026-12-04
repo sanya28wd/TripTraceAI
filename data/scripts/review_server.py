@@ -235,6 +235,7 @@ def save_review(state: Path, task: Task, command: SaveCommand) -> Review:
 
 def snapshot(manifest: Manifest, state: Path) -> dict[str, object]:
     with closing(connect(state)) as connection, connection:
+        connection.execute("BEGIN")
         tasks: list[dict[str, object]] = [{**task, "review": read_review(connection, task)} for task in manifest["tasks"]]
     return {"dataset_id": manifest["dataset_id"], "dataset_name": manifest["dataset_name"], "categories": manifest["categories"], "tasks": tasks}
 
@@ -242,6 +243,7 @@ def snapshot(manifest: Manifest, state: Path) -> dict[str, object]:
 def export_reviews(manifest: Manifest, state: Path) -> dict[str, object]:
     records: list[dict[str, object]] = []
     with closing(connect(state)) as connection, connection:
+        connection.execute("BEGIN")
         for task in manifest["tasks"]:
             review: Review = read_review(connection, task)
             target_boxes: list[dict[str, object]] = []

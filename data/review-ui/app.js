@@ -497,7 +497,8 @@ async function start() {
   window.addEventListener('beforeunload', (event) => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
   window.addEventListener('resize', resizeStage);
   document.addEventListener('keydown', (event) => {
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement || event.ctrlKey || event.metaKey || event.altKey || busy) return;
+    if (event.target instanceof Element && event.target.closest('button, a[href], input, textarea, select, [contenteditable]')) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || busy) return;
     if (/^[1-9]$/.test(event.key)) { const annotation = selectedAnnotation(); if (annotation) { replaceAnnotation({...annotation, category: categories[Number(event.key) - 1]}); renderEditor(); } }
     else if (event.key === 'Enter') { event.preventDefault(); void decideAndNext('approved').catch(showError); }
     else if (event.key.toLowerCase() === 'd') { event.preventDefault(); void decideAndNext('deferred').catch(showError); }
