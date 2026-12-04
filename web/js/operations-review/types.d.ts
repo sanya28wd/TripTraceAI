@@ -14,7 +14,7 @@ export interface PrivacySafeEvidenceSummary {
     readonly found: string;
   }[];
   readonly redactedFields: readonly string[];
-  readonly foundAt: string;
+  readonly foundAt: string | null;
   readonly foundContext: string;
 }
 

@@ -91,7 +91,9 @@ function renderBanner(reviewCase) {
 
 /** @param {import("./types.js").PrivacySafeEvidenceSummary} evidence */
 function renderEvidence(evidence) {
-  byId("found-context").textContent = `Found ${formatDate(evidence.foundAt)} · ${evidence.foundContext}`;
+  byId("found-context").textContent = evidence.foundAt === null
+    ? evidence.foundContext
+    : `Found ${formatDate(evidence.foundAt)} · ${evidence.foundContext}`;
   byId("evidence-rows").replaceChildren(...evidence.comparisons.map(({ label, claim, found }) => {
     const row = document.createElement("tr");
     const heading = elementWithText("th", label);

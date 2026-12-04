@@ -209,7 +209,7 @@
 }
 .review-skeleton::after { width: 75%; margin-top: var(--space-4); }
 .review-skeleton--queue { display: none; }
-#queue-retry { margin-top: var(--space-4); }
+#queue-retry, #queue-reset { margin-top: var(--space-4); }
 
 @media (min-width: 768px) {
   .review-skeleton--queue { display: block; }

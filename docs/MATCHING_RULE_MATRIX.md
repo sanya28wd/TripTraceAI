@@ -23,7 +23,7 @@ Mandatory human review covers the current sensitive vocabulary (`phone`, `wallet
 
 ## Decisions and transitions
 
-| Reviewer action | Result | Case status in the existing API | Audit event |
+| Reviewer action | Result | Mapping to existing case vocabulary | Audit event |
 | --- | --- | --- | --- |
 | `ACCEPT_CANDIDATE` | `CANDIDATE_CONFIRMED` | `matched` | `candidate_matched` |
 | `REQUEST_CLARIFICATION` | `NEEDS_CLARIFICATION` | `clarification_needed` | `clarification_requested` |
@@ -31,13 +31,13 @@ Mandatory human review covers the current sensitive vocabulary (`phone`, `wallet
 
 The review projection uses `CANDIDATE_MATCHED` for a proposed match and `CANDIDATE_CONFIRMED` for an operator-confirmed match. Both map to `matched`; the operator decision in the audit distinguishes them. `MANUAL_REVIEW_REQUIRED` maps to `manual_review`.
 
-Every decision requires an operations actor and a nonblank, privacy-safe note. Clarification records the detail to ask for and triggers passenger follow-up in the live workflow through the established safe passenger channel. The checkpoint records the request in session history. Closure records the reason and makes the case read-only. Confirmed cases can be closed or returned to clarification. Repeating acceptance for an already confirmed case is invalid.
+Every decision requires an operations actor and a nonblank note. The checkpoint accepts synthetic notes and stores them as entered, after trimming. The live workflow must validate notes for safe handling and send the requested clarification through the passenger channel. Closure records the reason and makes the case read-only. The demo allows confirmed cases to be closed or returned to clarification and allows cases awaiting clarification to be closed. These are proposed Phase 7 transitions for live integration. Repeating acceptance for an already confirmed case is invalid.
 
 Sensitive cases and cases marked for handover require `handoverVerified: true` before acceptance. This records the operator's explicit attestation that they verified ownership and handover eligibility. An acceptance confirms a candidate and, where applicable, the attestation. Physical release is a separate operations step. Any later request to advance an ordinary confirmed candidate to handover must return to mandatory human review with the handover flag set.
 
 ## Evidence and privacy
 
-- Send only comparison attributes such as category, color, size, non-identifying exterior features, and coarse seat area or trip alignment. Include the found timestamp and safe location context when available.
+- Send only comparison attributes such as category, color, size, non-identifying exterior features, and coarse seat area or trip alignment. Include safe location context when available and set `foundAt` to null when there is no timestamp.
 - Omit the original values for passports and other IDs, full names, addresses, birth dates, card numbers, prescriptions, diagnoses, and raw passenger contact details. Send redaction labels such as “Passport number” and show `[REDACTED — SENSITIVE]` for each. Exclude original photos, raw claim text, document faces and machine-readable zones, screen content, and unredacted evidence URLs.
 - Apply the same privacy boundary to explanations, conflicts, notes, audit metadata, and API errors shown to operators. The live service must project evidence and enforce note handling before persisting or returning review data.
 - The live service must authenticate the operations actor, authorize case access, enforce current-state transitions and attestation, and update status and audit together. The checkpoint uses a labeled demo actor and tab-session storage.
