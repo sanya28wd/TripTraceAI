@@ -1,7 +1,7 @@
 /** @type {readonly import("./types.js").ReviewCase[]} */
 export const checkpointCases = [
   {
-    id: "CASE-7001", tripId: "TRIP-7001", itemCategory: "bag", itemLabel: "Black backpack",
+    id: "CASE-7001", tripId: "TRIP-7001", itemCategory: "bag", itemCategoryLabel: "Bag", itemLabel: "Black backpack",
     status: "CANDIDATE_MATCHED", escalationReason: null, isSensitive: false, requiresHandoverVerification: false,
     createdAt: "2026-12-04T06:05:00Z", updatedAt: "2026-12-04T06:05:00Z",
     evidence: {
@@ -25,7 +25,7 @@ export const checkpointCases = [
     audit: [],
   },
   {
-    id: "CASE-7002", tripId: "TRIP-7002", itemCategory: "electronics_small", itemLabel: "Headphones",
+    id: "CASE-7002", tripId: "TRIP-7002", itemCategory: "electronics_small", itemCategoryLabel: "Small electronics", itemLabel: "Headphones",
     status: "NEEDS_CLARIFICATION", escalationReason: "Ask the passenger for the color or a recognizable exterior feature.",
     isSensitive: false, requiresHandoverVerification: false,
     createdAt: "2026-12-04T06:30:00Z", updatedAt: "2026-12-04T06:30:00Z",
@@ -50,7 +50,7 @@ export const checkpointCases = [
     audit: [],
   },
   {
-    id: "CASE-7003", tripId: "TRIP-7003", itemCategory: "passport_or_id", itemLabel: "Passport",
+    id: "CASE-7003", tripId: "TRIP-7003", itemCategory: "passport_or_id", itemCategoryLabel: "Passport or ID", itemLabel: "Passport",
     status: "MANUAL_REVIEW_REQUIRED", escalationReason: "A passport is a sensitive item. Verify ownership and handover eligibility before accepting.",
     isSensitive: true, requiresHandoverVerification: true,
     createdAt: "2026-12-04T07:00:00Z", updatedAt: "2026-12-04T07:00:00Z",

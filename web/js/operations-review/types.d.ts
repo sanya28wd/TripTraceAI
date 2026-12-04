@@ -48,6 +48,7 @@ export interface ReviewCase {
   readonly id: string;
   readonly tripId: string;
   readonly itemCategory: string;
+  readonly itemCategoryLabel: string;
   readonly itemLabel: string;
   readonly status: ReviewStatus;
   readonly escalationReason: string | null;

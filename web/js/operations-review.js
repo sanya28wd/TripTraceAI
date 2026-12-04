@@ -3,7 +3,10 @@ import { createMockReviewApi, demoReviewer } from "./operations-review/mock-api.
 import { byId, renderCase, renderQueue } from "./operations-review/view.js";
 
 /** @type {import("./operations-review/types.js").ReviewApi} */
-const api = createMockReviewApi(window.sessionStorage, () => new Date().toISOString());
+const api = createMockReviewApi({
+  getItem: (key) => window.sessionStorage.getItem(key),
+  setItem: (key, value) => window.sessionStorage.setItem(key, value),
+}, () => new Date().toISOString());
 
 /** @type {readonly import("./operations-review/types.js").ReviewCase[]} */
 let cases = [];
@@ -27,18 +30,44 @@ function selectCase(id) {
 }
 
 async function loadQueue() {
-  cases = await api.listCases();
-  const first = cases[0];
-  if (!first) {
-    byId("queue-feedback").textContent = "No cases in the review queue.";
-    return;
+  const feedback = byId("queue-feedback");
+  const loading = byId("queue-loading");
+  const error = byId("queue-error");
+  const errorTitle = byId("queue-error-title");
+  const empty = byId("queue-empty");
+  const workspace = byId("review-workspace");
+  const retry = byId("queue-retry");
+  const retrying = document.activeElement === retry;
+  loading.hidden = false;
+  error.hidden = true;
+  errorTitle.textContent = "";
+  empty.hidden = true;
+  workspace.hidden = true;
+  feedback.textContent = "Loading review cases…";
+
+  try {
+    cases = await api.listCases();
+    const first = cases[0];
+    if (!first) {
+      empty.hidden = false;
+      feedback.textContent = "No cases in the review queue.";
+      if (retrying) byId("queue-empty-title").focus();
+      return;
+    }
+    renderQueue(cases, selectCase);
+    selectCase(first.id);
+    workspace.hidden = false;
+    feedback.textContent = `${cases.length} review cases loaded.`;
+    if (retrying) byId("review-queue").querySelector("button")?.focus();
+  } catch {
+    feedback.textContent = "";
+    error.hidden = false;
+    errorTitle.textContent = "The review queue could not be loaded";
+    if (retrying) retry.focus();
+  } finally {
+    loading.hidden = true;
   }
-  renderQueue(cases, selectCase);
-  selectCase(first.id);
-  byId("queue-feedback").hidden = true;
-  byId("review-workspace").hidden = false;
 }
 
-loadQueue().catch(() => {
-  byId("queue-feedback").textContent = "The review queue could not be loaded.";
-});
+byId("queue-retry").addEventListener("click", loadQueue);
+void loadQueue();

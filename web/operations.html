@@ -20,7 +20,18 @@
         <h1>Operations Review</h1>
         <p class="muted">Checkpoint demo · Decisions stay in this tab.</p>
       </header>
-      <p id="queue-feedback" role="status">Loading review cases…</p>
+      <p id="queue-feedback" class="visually-hidden" role="status">Loading review cases…</p>
+      <div id="queue-loading" class="operations-layout" aria-hidden="true">
+        <div class="review-skeleton review-skeleton--queue"></div>
+        <div class="review-skeleton"></div>
+      </div>
+      <section id="queue-error" class="review-panel" aria-labelledby="queue-error-title" hidden>
+        <h2 id="queue-error-title" role="alert"></h2>
+        <button type="button" id="queue-retry" class="btn">Retry</button>
+      </section>
+      <section id="queue-empty" class="review-panel" aria-labelledby="queue-empty-title" hidden>
+        <h2 id="queue-empty-title" tabindex="-1">No cases in the review queue</h2>
+      </section>
       <p id="decision-feedback" class="visually-hidden" role="status"></p>
       <div id="review-workspace" class="operations-layout" hidden>
         <section class="operations-queue" aria-labelledby="queue-title">

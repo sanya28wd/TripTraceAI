@@ -70,7 +70,7 @@ export function renderCase(reviewCase) {
   });
   byId("case-reference").textContent = `${reviewCase.id} / ${reviewCase.tripId}`;
   byId("case-title").textContent = reviewCase.itemLabel;
-  byId("case-category").textContent = reviewCase.itemCategory.replaceAll("_", " ");
+  byId("case-category").textContent = reviewCase.itemCategoryLabel;
   renderStatus(byId("case-status"), reviewCase.status);
   renderBanner(reviewCase);
   renderEvidence(reviewCase.evidence);

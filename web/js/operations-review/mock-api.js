@@ -38,7 +38,7 @@ function recordDecision(reviewCase, payload, timestamp) {
   return {
     ...reviewCase,
     status,
-    escalationReason: status === "NEEDS_CLARIFICATION" ? "A passenger follow-up has been requested." : null,
+    escalationReason: status === "NEEDS_CLARIFICATION" ? "A clarification request was recorded in this tab." : null,
     updatedAt: timestamp,
     audit: [...reviewCase.audit, { actor: payload.reviewerId, action: payload.action, note, handoverVerified, timestamp, status }],
   };

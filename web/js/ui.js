@@ -89,7 +89,7 @@
     const active = host.dataset.active;
     host.classList.add("topbar");
     host.innerHTML = `<div class="container topbar-inner">
-        <a class="brand" href="/" aria-label="TripTrace AI home">${brandMark()}<span>TripTrace</span><span class="brand-ai">AI</span></a>
+        <a class="brand" href="/" aria-label="TripTrace AI home">${brandMark()}<span>TripTrace</span> <span class="brand-ai">AI</span></a>
         <nav class="nav" aria-label="Main">
           ${NAV.map((item) => `<a href="${item.href}" ${item.id === active ? 'aria-current="page"' : ""}>${icon(item.icon)}<span>${item.label}</span></a>`).join("")}
         </nav>
