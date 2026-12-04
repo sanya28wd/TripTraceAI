@@ -10,79 +10,59 @@
     <link rel="stylesheet" href="/css/base.css">
     <link rel="stylesheet" href="/css/components.css">
     <link rel="stylesheet" href="/css/motion.css">
+    <link rel="stylesheet" href="/css/role-screen.css">
     <link rel="stylesheet" href="/css/pages/driver.css">
     <script src="/js/ui.js" defer></script>
     <script src="/js/seat-map.js" defer></script>
     <script src="/js/demo-api.js"></script>
+    <script src="/js/role-screen.js" defer></script>
     <script src="/driver.js" defer></script>
   </head>
   <body class="driver-page" data-aurora="calm">
     <header data-topbar data-active="driver"></header>
 
-    <main class="container driver-shell page-enter">
-      <section class="driver-head" aria-labelledby="inbox-heading">
-        <div>
-          <p class="eyebrow eyebrow--accent">Driver alerts</p>
-          <h1 id="inbox-heading" class="page-title">Your vehicle inbox</h1>
-          <p class="muted">Review item alerts assigned to your vehicle. Images are privacy-approved crops.</p>
-        </div>
-        <div class="driver-session glass" id="driver-session" aria-live="polite">
-          <span class="driver-avatar" aria-hidden="true"><i data-icon="car"></i></span>
-          <span><strong id="driver-name">Loading driver…</strong><small id="vehicle-label"></small></span>
-          <button class="icon-btn" id="refresh-alerts" type="button" aria-label="Refresh alerts"><i data-icon="refresh"></i></button>
-        </div>
-      </section>
-
-      <section class="new-alert-banner glass" id="new-alert-banner" aria-live="polite" hidden>
-        <span class="feature-icon"><i data-icon="bell"></i></span>
-        <div><strong>New item alert</strong><span id="new-alert-message"></span></div>
-      </section>
-
-      <div class="driver-grid">
-        <section class="driver-inbox" aria-label="Assigned item alerts">
-          <nav class="alert-filters" aria-label="Alert filters">
-            <button type="button" data-filter="all" class="active">All <span class="count" id="count-all">0</span></button>
-            <button type="button" data-filter="new">New <span class="count" id="count-new">0</span></button>
-            <button type="button" data-filter="in_progress">In progress <span class="count" id="count-in-progress">0</span></button>
-            <button type="button" data-filter="completed">Completed <span class="count" id="count-completed">0</span></button>
-          </nav>
-
-          <p class="form-error" id="driver-error" role="alert"></p>
-          <div class="alert-list" id="alert-list" aria-live="polite">
-            <div class="skeleton" style="height:104px"></div>
-            <div class="skeleton" style="height:104px"></div>
+    <main class="container role-screen" data-role-screen="Driver" data-screen-title="Your vehicle inbox" data-screen-description="Review item alerts and record what you find.">
+      <div class="role-stack" data-screen-content>
+        <section class="driver-inbox role-panel role-card" aria-labelledby="inbox-heading">
+          <div class="role-card-heading">
+            <div>
+              <h2 id="inbox-heading">Assigned alerts</h2>
+              <p class="role-meta"><span id="driver-name"></span><span id="vehicle-label"></span></p>
+            </div>
+            <button class="icon-btn" id="refresh-alerts" type="button" aria-label="Refresh alerts"><i data-icon="refresh"></i></button>
           </div>
-          <section class="empty glass" id="driver-empty" hidden>
-            <span class="feature-icon"><i data-icon="check"></i></span>
-            <h2>No alerts here</h2>
-            <p>New privacy-approved item reports assigned to this vehicle will appear here.</p>
-          </section>
+          <p class="role-update" id="new-alert-banner" role="status" hidden><i data-icon="bell"></i><span id="new-alert-message"></span></p>
+          <div class="role-options alert-filters" role="group" aria-label="Alert filters">
+            <button type="button" data-filter="all" aria-pressed="true">All <span class="count" id="count-all">0</span></button>
+            <button type="button" data-filter="new" aria-pressed="false">New <span class="count" id="count-new">0</span></button>
+            <button type="button" data-filter="in_progress" aria-pressed="false">In progress <span class="count" id="count-in-progress">0</span></button>
+            <button type="button" data-filter="completed" aria-pressed="false">Completed <span class="count" id="count-completed">0</span></button>
+          </div>
+
+          <div class="alert-list" id="alert-list"></div>
         </section>
 
-        <aside class="alert-detail glass card-pad" id="alert-detail" aria-labelledby="alert-detail-heading" aria-live="polite" tabindex="-1" hidden>
+        <section class="alert-detail role-panel role-card" id="alert-detail" aria-labelledby="alert-detail-heading" aria-live="polite" tabindex="-1" hidden>
           <button class="btn btn--ghost btn--sm detail-back" id="close-detail" type="button"><i data-icon="chevron-left"></i><span>Back to inbox</span></button>
           <div class="detail-topline"><span class="chip" id="detail-state"></span><span class="subtle" id="detail-time"></span></div>
           <p class="eyebrow" id="detail-trip"></p>
           <h2 id="alert-detail-heading"></h2>
           <p class="muted detail-instructions">Use the item photo and location hint to check your vehicle. Secure any item you find for operations.</p>
-          <div class="detail-media">
-            <img class="detail-image" id="detail-image" alt="">
-            <div class="seat-map-host" id="detail-seat-map" aria-hidden="true"></div>
-          </div>
-          <dl class="detail-fields">
+          <img class="detail-image" id="detail-image" alt="">
+          <dl class="role-summary">
             <div><dt>Colour</dt><dd id="detail-colour"></dd></div>
             <div><dt>Location</dt><dd id="detail-seat"></dd></div>
             <div><dt>Case</dt><dd id="detail-case" class="mono"></dd></div>
           </dl>
-          <div class="detail-actions" id="detail-actions">
-            <button class="btn btn--primary btn--block" type="button" data-action="secure"><span>Secure item</span><i data-icon="shield-check"></i></button>
-            <div class="detail-actions-row">
+          <div class="role-actions" id="detail-actions">
+            <button class="btn btn--primary" type="button" data-action="secure"><span>Secure item</span><i data-icon="shield-check"></i></button>
+            <div class="role-actions-secondary">
               <button class="btn" type="button" data-action="no_item"><i data-icon="search-x"></i><span>No item found</span></button>
               <button class="btn" type="button" data-action="ask_operations"><i data-icon="help"></i><span>Ask operations</span></button>
             </div>
           </div>
           <section class="callout callout--ok detail-outcome" id="detail-outcome" aria-live="polite" hidden></section>
-        </aside>
+        </section>
       </div>
     </main>
   </body>

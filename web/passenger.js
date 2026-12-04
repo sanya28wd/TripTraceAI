@@ -5,11 +5,10 @@ const claimForm = document.querySelector("#claim-form");
 const tripStep = document.querySelector("#trip-step");
 const claimStep = document.querySelector("#claim-step");
 const statusStep = document.querySelector("#status-step");
-const tripError = document.querySelector("#trip-error");
-const claimError = document.querySelector("#claim-error");
 const imageInput = document.querySelector("#item-image");
 const dropzone = document.querySelector("#dropzone");
 let selectedTrip = null;
+let tripLookupVersion = 0;
 
 /** @param {"trip"|"claim"|"status"} current @returns {void} */
 const setStep = (current) => {
@@ -23,7 +22,9 @@ const setStep = (current) => {
     else li.removeAttribute("aria-current");
   });
   tripStep.classList.toggle("is-complete", index > 0);
-  claimStep.classList.toggle("is-complete", index > 1);
+  const state = { trip: "Awaiting trip", claim: "Trip selected", status: "Report status" };
+  roleScreen.setStatus(state[current], current === "trip" ? "neutral" : "active");
+  roleScreen.setContext("Trip ID", selectedTrip?.tripId ?? "No trip selected", null);
 };
 
 /** @param {Response} response @returns {Promise<object>} */
@@ -70,10 +71,8 @@ const HISTORY = {
 
 /** @param {object} result @param {string} language @returns {void} */
 const showResult = (result, language) => {
-  const heading = result.responseType ? statusHeading(result.status, result.responseType) : "Trip not found";
+  const heading = statusHeading(result.status, result.responseType);
   document.querySelector("#status-heading").textContent = heading;
-  const chip = document.querySelector("#status-chip");
-  chip.hidden = !result.responseType;
   const message = document.querySelector("#status-message");
   message.textContent = result.safePassengerMessage;
   message.lang = language;
@@ -83,8 +82,8 @@ const showResult = (result, language) => {
   document.querySelector("#clarification-question").textContent = result.clarificationQuestion ?? "";
   document.querySelector("#review-note").hidden = result.responseType !== "manual_review";
   const reference = document.querySelector("#case-reference");
-  reference.textContent = result.caseId ? `Case reference · ${result.caseId}` : "";
-  reference.hidden = !result.caseId;
+  reference.textContent = result.caseId ?? "";
+  document.querySelector("#passenger-summary").hidden = !result.caseId;
   const history = Array.isArray(result.history) ? result.history : [];
   const historyList = document.querySelector("#history-list");
   historyList.replaceChildren(...history.map(({ eventType, occurredAt }, index) => {
@@ -99,11 +98,14 @@ const showResult = (result, language) => {
   }));
   historyList.classList.add("stagger");
   document.querySelector("#case-history").hidden = history.length === 0;
-  document.querySelector("#refresh-status").hidden = !result.caseId || selectedTrip === null;
-  document.querySelector("#status-error").textContent = "";
+  document.querySelector("#status-actions").hidden = !result.caseId || selectedTrip === null;
+  roleScreen.clearNotice(null);
   statusStep.hidden = false;
   TT.replay(statusStep);
-  setStep(result.responseType ? "status" : "trip");
+  setStep("status");
+  if (result.responseType === "manual_review" || result.responseType === "clarification" || result.status === "manual_review") {
+    roleScreen.setStatus(heading, "attention");
+  }
   statusStep.focus();
 };
 
@@ -120,12 +122,15 @@ const setBusy = (button, label) => {
 };
 
 document.querySelector("#trip-id").addEventListener("input", () => {
+  tripLookupVersion += 1;
+  claimForm.reset();
+  showChosenImage();
   selectedTrip = null;
   claimStep.hidden = true;
   statusStep.hidden = true;
   setStep("trip");
-  document.querySelector("#refresh-status").hidden = true;
-  document.querySelector("#status-error").textContent = "";
+  document.querySelector("#status-actions").hidden = true;
+  roleScreen.clearNotice(null);
 });
 
 document.querySelectorAll(".trip-pill").forEach((pill) => pill.addEventListener("click", () => {
@@ -139,17 +144,19 @@ document.querySelector("#refresh-status").addEventListener("click", async () => 
   if (selectedTrip === null) {
     throw new Error("Choose a trip before refreshing its status.");
   }
+  const currentTrip = selectedTrip;
   const button = document.querySelector("#refresh-status");
   button.disabled = true;
-  document.querySelector("#status-error").textContent = "";
+  roleScreen.showNotice("loading", "Checking report status", "");
   try {
-    const response = await fetch(`/v1/mock/cases/${encodeURIComponent(selectedTrip.tripId)}`);
+    const response = await fetch(`/v1/mock/cases/${encodeURIComponent(currentTrip.tripId)}`);
     const result = await readResponse(response);
-    showResult(result, selectedTrip.language);
+    if (selectedTrip !== currentTrip) return;
+    showResult(result, currentTrip.language);
     TT.toast("Status is up to date.", "refresh");
   } catch (error) {
-    console.warn("Passenger status refresh failed", { tripId: selectedTrip.tripId, error });
-    document.querySelector("#status-error").textContent = "We couldn’t refresh this status. Please try again.";
+    console.warn("Passenger status refresh failed", { tripId: currentTrip.tripId, error });
+    if (selectedTrip === currentTrip) roleScreen.showNotice("error", "Status couldn’t be refreshed", "Try checking again.");
   } finally {
     button.disabled = false;
   }
@@ -175,18 +182,24 @@ tripForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const tripId = String(new FormData(tripForm).get("tripId")).trim();
   const button = tripForm.querySelector("button[type=submit]");
+  if (button.disabled) return;
+  const lookupVersion = ++tripLookupVersion;
   setBusy(button, "Checking…");
-  tripError.textContent = "";
+  roleScreen.showNotice("loading", "Checking trip", "");
   claimStep.hidden = true;
   statusStep.hidden = true;
   selectedTrip = null;
+  setStep("trip");
   try {
     const response = await fetch(`/v1/mock/cases/${encodeURIComponent(tripId)}`);
     const result = await readResponse(response);
+    if (lookupVersion !== tripLookupVersion) return;
     if (!response.ok) {
-      showResult(result, "en");
+      roleScreen.showNotice("empty", "Trip not found", result.safePassengerMessage);
+      tripForm.querySelector("#trip-id").focus();
       return;
     }
+    roleScreen.clearNotice("loading");
     selectedTrip = { tripId, language: result.language };
     claimStep.hidden = false;
     setStep("claim");
@@ -194,7 +207,7 @@ tripForm.addEventListener("submit", async (event) => {
     document.querySelector("#description").focus({ preventScroll: true });
   } catch (error) {
     console.warn("Passenger trip lookup failed", { tripId, error });
-    tripError.textContent = "We couldn’t check this trip. Please try again.";
+    if (lookupVersion === tripLookupVersion) roleScreen.showNotice("error", "Trip couldn’t be checked", "Try again.");
   } finally {
     setBusy(button, null);
   }
@@ -213,25 +226,29 @@ claimForm.addEventListener("submit", async (event) => {
   if (selectedTrip === null) {
     throw new Error("Choose a trip before submitting a report.");
   }
+  const currentTrip = selectedTrip;
   const button = claimForm.querySelector("button[type=submit]");
+  if (button.disabled) return;
   setBusy(button, "Submitting…");
-  claimError.textContent = "";
+  roleScreen.showNotice("loading", "Submitting report", "");
   statusStep.hidden = true;
   try {
     const formData = new FormData(claimForm);
-    formData.append("tripId", selectedTrip.tripId);
-    formData.append("language", selectedTrip.language);
+    formData.append("tripId", currentTrip.tripId);
+    formData.append("language", currentTrip.language);
     const response = await fetch("/v1/mock/claims", {
       method: "POST",
       body: formData,
     });
 
     const result = await readResponse(response);
-    showResult(result, selectedTrip.language);
+    if (selectedTrip === currentTrip) showResult(result, currentTrip.language);
   } catch (error) {
-    console.warn("Passenger claim submission failed", { tripId: selectedTrip.tripId, error });
-    claimError.textContent = "We couldn’t submit this report. Please try again.";
+    console.warn("Passenger claim submission failed", { tripId: currentTrip.tripId, error });
+    if (selectedTrip === currentTrip) roleScreen.showNotice("error", "Report couldn’t be submitted", "Your description is still here. Try again.");
   } finally {
     setBusy(button, null);
   }
 });
+
+setStep("trip");

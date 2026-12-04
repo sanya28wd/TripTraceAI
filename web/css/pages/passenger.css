@@ -11,32 +11,12 @@
 .passenger-intro { position: sticky; top: calc(var(--topbar-h) + 32px); display: grid; gap: var(--space-5); }
 .intro-title { font-size: var(--text-3xl); }
 
-.assurances { display: grid; gap: var(--space-4); list-style: none; margin: var(--space-2) 0 0; padding: 0; }
-.assurances li { display: grid; grid-template-columns: auto 1fr; gap: var(--space-4); align-items: start; }
-.assurances strong { display: block; margin-bottom: 2px; }
-.assurances li > span:last-child { color: var(--text-2); font-size: var(--text-sm); }
-
 .passenger-workspace { display: grid; gap: var(--space-4); }
 .step-card h2 { font-size: var(--text-2xl); margin-bottom: var(--space-2); }
 .card-copy { color: var(--text-2); margin-bottom: var(--space-5); }
 .step-card:not([hidden]) { animation: rise-in 560ms var(--ease-out) both; }
 .step-card.is-complete { opacity: 0.6; }
 .step-card.is-complete:focus-within { opacity: 1; }
-
-.trip-pill {
-  min-height: 28px;
-  margin: 2px 2px 0 0;
-  padding: 2px 10px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--text-2);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  transition: color var(--dur-fast), border-color var(--dur-fast), background var(--dur-fast);
-}
-
-.trip-pill:hover { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
 
 .consent { display: grid; gap: var(--space-3); padding: var(--space-4); margin-bottom: var(--space-4); border-radius: var(--radius); animation: rise-in 420ms var(--ease-out) both; }
 .consent-message { display: flex; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-2); }
@@ -60,12 +40,10 @@
 .case-reference { font-size: var(--text-sm); color: var(--text-3); }
 .case-reference:empty { display: none; }
 #case-history h3 { margin-bottom: var(--space-3); }
-#refresh-status { justify-self: start; }
 
 @media (max-width: 900px) {
   .passenger-layout { grid-template-columns: 1fr; }
   .passenger-intro { position: static; }
-  .assurances, .demo-note { display: none; }
 }
 
 .conversation-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
@@ -75,3 +53,7 @@
 .conversation .passenger-turn { justify-self: end; background: var(--accent-soft); }
 .conversation .assistant-turn { justify-self: start; }
 .case-reference bdi { overflow-wrap: anywhere; }
+
+.role-screen .trip-pill { font-family: var(--font-mono); font-size: var(--text-xs); }
+.role-screen .role-card > .card-copy { margin-bottom: 0; }
+.role-screen .consent { border: 1px solid var(--line-strong); }

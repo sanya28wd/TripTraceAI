@@ -34,7 +34,7 @@
   const seatMap = (hint) => {
     const on = new Set(REGIONS[hint] ?? []);
     const cls = (id) => `seat-region${on.has(id) ? " is-on" : ""}`;
-    return `<svg class="seat-map" viewBox="0 0 160 200" role="img" aria-label="${seatLabel(hint)}">
+    return `<svg class="seat-map" viewBox="0 0 160 200" role="img" aria-label="${hint === null ? "Cabin layout" : TT.escape(seatLabel(hint))}">
       <rect x="10" y="6" width="140" height="188" rx="40" class="seat-shell"/>
       <text x="80" y="24" class="seat-caption">FRONT</text>
       <rect x="26" y="34" width="46" height="40" rx="10" class="seat-front"/>
@@ -45,7 +45,7 @@
       <rect x="22" y="136" width="38" height="46" rx="10" class="${cls("left")}"/>
       <rect x="62" y="136" width="36" height="46" rx="10" class="${cls("middle")}"/>
       <rect x="100" y="136" width="38" height="46" rx="10" class="${cls("right")}"/>
-      ${on.size === 0 ? '<text x="80" y="115" class="seat-caption">?</text>' : ""}
+      ${hint !== null && on.size === 0 ? '<text x="80" y="115" class="seat-caption">?</text>' : ""}
     </svg>`;
   };
 
