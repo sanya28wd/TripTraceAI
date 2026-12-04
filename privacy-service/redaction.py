@@ -25,6 +25,7 @@ from typing import Protocol, Sequence
 import cv2
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL.Image import open as open_image
 
 log = logging.getLogger("triptrace.redaction")
 
@@ -110,7 +111,9 @@ def _fail(reason: str, detectors: dict[str, str] | None = None) -> RedactionResu
 def _decode(raw: bytes) -> tuple[np.ndarray, str] | str:
     """Returns (BGR array, format) or a failure reason string."""
     try:
-        with Image.open(io.BytesIO(raw)) as image:
+        # Keep the original Pillow decoder. The detector library replaces Image.open
+        # with a wrapper that may try to install a HEIF plugin on malformed input.
+        with open_image(io.BytesIO(raw)) as image:
             if image.format not in ALLOWED_FORMATS:
                 return "unsupported_format"
             if image.width * image.height > MAX_PIXELS:  # checked before pixels are decoded

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#040605">
+    <title>Detection results — TripTrace AI</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/components.css">
+    <link rel="stylesheet" href="/css/motion.css">
+    <link rel="stylesheet" href="/css/pages/results.css">
+    <script src="/js/ui.js" defer></script>
+    <script src="/js/seat-map.js" defer></script>
+    <script src="/js/evidence-view.js" defer></script>
+    <script src="/js/evidence-fixtures.js" defer></script>
+    <script src="/js/results.js" defer></script>
+  </head>
+  <body class="results-page" data-aurora="calm">
+    <header data-topbar data-active="results"></header>
+
+    <main class="container results-shell page-enter">
+      <section class="results-head" aria-labelledby="results-title">
+        <div>
+          <p class="eyebrow eyebrow--accent">Operations · Phase 4</p>
+          <h1 id="results-title" class="page-title">Safe results</h1>
+          <p class="muted">Every upload is redacted before it’s stored. Here’s what the detector found — or didn’t — without showing the raw image.</p>
+        </div>
+        <span class="chip chip--info" id="data-source"><i data-icon="info"></i>Sample data</span>
+      </section>
+
+      <section class="stats" aria-label="Summary">
+        <div class="stat glass"><span class="stat-label">Uploads</span><strong class="stat-value" id="stat-total">0</strong><i data-icon="upload"></i></div>
+        <div class="stat glass stat--ok"><span class="stat-label">Items found</span><strong class="stat-value" id="stat-item">0</strong><i data-icon="package"></i></div>
+        <div class="stat glass stat--neutral"><span class="stat-label">No item</span><strong class="stat-value" id="stat-none">0</strong><i data-icon="search-x"></i></div>
+        <div class="stat glass stat--danger"><span class="stat-label">Privacy blocked</span><strong class="stat-value" id="stat-blocked">0</strong><i data-icon="shield-alert"></i></div>
+      </section>
+
+      <div class="results-grid">
+        <section class="results-list-wrap" aria-labelledby="list-title">
+          <div class="list-head">
+            <h2 id="list-title" class="eyebrow">Recent uploads</h2>
+            <div class="filter-row" role="group" aria-label="Filter results">
+              <button type="button" data-filter="all" aria-pressed="true">All</button>
+              <button type="button" data-filter="item" aria-pressed="false">Item</button>
+              <button type="button" data-filter="no_item" aria-pressed="false">No item</button>
+              <button type="button" data-filter="blocked" aria-pressed="false">Blocked</button>
+            </div>
+          </div>
+          <ul class="results-list" id="results-list" aria-label="Uploads"></ul>
+          <p class="form-error" id="results-error" role="alert"></p>
+        </section>
+
+        <article class="result-detail glass" id="result-detail" aria-live="polite" tabindex="-1">
+          <div class="empty">
+            <span class="feature-icon"><i data-icon="scan"></i></span>
+            <h2>Select an upload</h2>
+            <p>Choose an upload to see its redaction status and detection result.</p>
+          </div>
+        </article>
+      </div>
+    </main>
+  </body>
+</html>

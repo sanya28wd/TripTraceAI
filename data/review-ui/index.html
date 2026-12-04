@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dataset review · TripTrace AI</title>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-icon">T</span><div><strong>TripTrace AI</strong><span>Private dataset review</span></div></div>
+    <div class="progress-wrap"><div><strong id="progress-text">Loading cases…</strong><span id="progress-detail"></span></div><progress id="progress" max="1" value="0"></progress></div>
+    <button id="export" class="button secondary" type="button">Export reviews</button>
+  </header>
+  <div id="error" class="error" role="alert" hidden></div>
+  <main class="workspace">
+    <aside class="queue panel" aria-label="Review queue">
+      <div class="queue-head"><p class="eyebrow">REVIEW QUEUE</p><h1 id="dataset-title">Object cases</h1><p class="muted">Start with small objects and uncertain labels.</p></div>
+      <label class="search-label" for="search">Search cases</label><input id="search" type="search" placeholder="Phone, wallet, case number…" autocomplete="off">
+      <div class="filter-pair"><label>Status<select id="status-filter"><option value="unreviewed">Needs review</option><option value="all">All cases</option><option value="approved">Approved</option><option value="deferred">Cannot identify</option><option value="excluded">Excluded</option><option value="no_target">No target object</option><option value="draft">Drafts</option></select></label>
+      <label>Category<select id="category-filter"><option value="all">All categories</option><option value="unknown">Unlabelled</option></select></label></div>
+      <label class="check"><input id="attention-filter" type="checkbox"> Small / uncertain only</label>
+      <p id="queue-count" class="queue-count"></p>
+      <div id="task-list" class="task-list" role="list"></div>
+    </aside>
+    <section class="image-panel panel" aria-labelledby="case-title">
+      <div class="case-head"><div><p class="eyebrow" id="case-position">OBJECT REVIEW</p><h2 id="case-title">Select a case</h2></div><span id="decision-status" class="badge">Not reviewed</span></div>
+      <div class="toolbar">
+        <button id="draw" class="button secondary" type="button" aria-pressed="false">+ Draw box</button>
+        <button id="restore" class="button quiet" type="button">Restore source box</button>
+        <label class="check"><input id="show-source" type="checkbox"> Source outline</label>
+        <div class="zoom-controls"><button id="zoom-out" class="icon-button" type="button" aria-label="Zoom out">−</button><label for="zoom" class="sr-only">Image zoom</label><input id="zoom" type="range" min="100" max="800" step="50" value="100"><span id="zoom-label">100%</span><button id="zoom-in" class="icon-button" type="button" aria-label="Zoom in">+</button></div>
+      </div>
+      <div id="stage" class="stage"><div id="stage-inner" class="stage-inner"><svg id="image-svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Source image with editable object boxes"><image id="source-image" x="0" y="0"/><g id="boxes"></g></svg></div><div id="empty-state" class="empty-state">Loading the review bundle…</div></div>
+      <div class="stage-footer"><span id="image-size"></span><span>Drag a box to move it · drag handles to resize</span></div>
+      <details class="predictions"><summary>Model suggestions &amp; review notes</summary><div id="predictions"></div></details>
+      <div class="navigation"><button id="previous" class="button secondary" type="button">← Previous</button><span id="save-status" role="status">Decisions save on this Mac.</span><button id="next" class="button secondary" type="button">Next →</button></div>
+      <p class="shortcut-hint">Shortcuts: <kbd>1–9</kbd> category · <kbd>Enter</kbd> approve &amp; next · <kbd>D</kbd> cannot identify · <kbd>← →</kbd> navigate</p>
+    </section>
+    <aside class="editor panel" aria-label="Annotation editor">
+      <p class="eyebrow">YOUR ANNOTATION</p>
+      <div class="crop-head"><h2>Object close-up</h2><label class="check"><input id="pixel-view" type="checkbox"> Pixels</label></div>
+      <canvas id="crop" width="560" height="400" aria-label="Magnified selected object"></canvas>
+      <p id="crop-size" class="muted small">Select a box to inspect it.</p>
+      <p class="muted small">Zoom enlarges existing pixels; it cannot recover missing detail.</p>
+      <div id="box-list" class="box-list"></div>
+      <form id="annotation-form" novalidate>
+        <label>Item category<select id="category"><option value="">Choose a category</option></select></label>
+        <div class="coordinate-grid"><label>Left (x1)<input id="x1" type="number" min="0" step="1" required></label><label>Top (y1)<input id="y1" type="number" min="0" step="1" required></label><label>Right (x2)<input id="x2" type="number" min="1" step="1" required></label><label>Bottom (y2)<input id="y2" type="number" min="1" step="1" required></label></div>
+        <label>Visible color <span class="optional">optional</span><input id="color" maxlength="80" placeholder="Leave blank if unknown"></label>
+        <label>Visible details <span class="optional">optional</span><textarea id="description" rows="2" maxlength="1200" placeholder="Shape, pattern or other visible features"></textarea></label>
+      </form>
+      <button id="delete-box" class="text-button danger" type="button">Remove selected box</button>
+      <hr>
+      <label>Your reviewer name<input id="reviewer" maxlength="100" placeholder="Your name" autocomplete="name"></label>
+      <label>Review note <span class="optional">optional</span><textarea id="note" maxlength="4000" rows="2" placeholder="Reason for uncertainty or exclusion"></textarea></label>
+      <button id="approve" class="button primary" type="button">Save &amp; next</button>
+      <button id="defer" class="button secondary full" type="button">Cannot identify · skip for training</button>
+      <details class="other-decisions"><summary>Other decisions</summary><button id="exclude" class="button secondary full" type="button">Exclude image · reason required</button><p class="muted small">Use “No target object” only after checking the whole image. A blurry object is not an empty image.</p><label class="check"><input id="confirm-no-target" type="checkbox"> I checked the whole image: none of the nine target categories are present.</label><button id="no-target" class="button secondary full" type="button" disabled>Save no-target decision</button></details>
+      <p class="muted small">Switching cases saves edits as a draft. Only Save &amp; next records your approval. Nothing here starts training.</p>
+    </aside>
+  </main>
+</body>
+</html>

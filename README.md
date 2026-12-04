@@ -11,7 +11,7 @@ Use synthetic or consented images during development. The redaction service can 
 - `privacy-service/` — FastAPI redaction gateway, YuNet face detector, YOLO-World object detector, redaction policy, and Python tests.
 - `docs/` — API contract, case schema and state transitions, handoff notes, and demo guidance.
 - `data/` — dataset documentation, labels, and development/held-out data directories.
-- `triptrace-redaction/INTEGRATION.md` — privacy pipeline integration notes.
+- `docs/` — screen flows, privacy and API contracts, and the Phase 7 matching rules.
 
 ## Prerequisites
 
@@ -50,18 +50,20 @@ The `api-data` Docker volume stores SQLite data and image objects. Removing the 
 
 ## Demo UI and mock data
 
-The claim parsing and redacted-image description endpoints use the OpenAI Agents SDK. Set `OPENAI_API_KEY` in your shell before starting Compose. Set `OPENAI_MODEL` to override `gpt-4.1-mini` with a model that supports structured outputs and image input. Claim text and redacted images are sent to OpenAI; SDK tracing and response storage are disabled. Keep credentials out of the repository.
-
-- Passenger demo: `http://localhost:8080/passenger/`
+- Scripted passenger demo: `http://localhost:8080/passenger/`
+- English and Arabic passenger conversation: `http://localhost:8080/conversation/` (requires the backend and configured model provider).
 - Driver demo: `http://localhost:8080/driver/`
+- Operations review checkpoint: `http://localhost:8080/operations/`
 
-The passenger UI uses scripted mock trips from `api/mock-data/cases.json` (for example, `TRIP-1001` and `TRIP-2003`). Rebuild the API service after editing that file so the updated data is copied into the container:
+Claim parsing and redacted-image description use local Ollama by default. Start Ollama on the host, pull `qwen3-vl:8b-instruct`, and make the local endpoint accessible to Docker Desktop at `host.docker.internal:11434`. Use `LLM_BASE_URL` and `LLM_MODEL` to configure Ollama.
 
-```sh
-docker compose up --build -d api
-```
+To use OpenAI, export `LLM_PROVIDER=openai` and `OPENAI_API_KEY` before starting Compose. Set `OPENAI_MODEL` to override `gpt-4.1-mini` with a model that supports structured outputs and image input. In OpenAI mode, claim text and redacted images are sent to OpenAI, with SDK tracing and response storage disabled. Keep credentials out of the repository.
 
-The mock UI submits claims to `/v1/mock/claims`. Its optional image upload is validated in memory and then discarded; **it does not call the privacy redaction pipeline**. Use the persistent API below to test redaction.
+On the conversation page, choose **Create a demo trip** or enter an existing persistent Trip ID. Send a synthetic description in English or Arabic. If TripTrace asks for a detail, send one reply to add it to the same case. Keep the case reference if the conversation says a person needs to review the report.
+
+The passenger conversation accepts text only. It stores a validated parse and a routing hint in the case audit. The mock API remains available for the scripted driver flow. When requests go through Nginx, the claim and evidence rate limits are shared across the demo web gateway.
+
+The Operations Review checkpoint runs on three synthetic fixtures covering a strong match, a clarification request, and a sensitive passport. Use synthetic notes. Decisions stay in the current tab and clarification requests are recorded locally. See the [Matching Rule Matrix](docs/MATCHING_RULE_MATRIX.md) for the proposed live matching and review contract.
 
 ## Test image redaction through the persistent API
 
@@ -153,7 +155,21 @@ cd api
 npm run verify
 ```
 
-`npm run verify:real` also exists, but review its upload and hash assumptions before using it as a redaction integration check: successful image hashes and sizes now refer to the redacted bytes.
+Run the persistent API and simulation checks against a running privacy gateway:
+
+```sh
+REDACTION_URL=http://127.0.0.1:8100 npm --prefix api run verify:real
+```
+
+## Simulated detection demo
+
+Start the demo with `TRIPTRACE_SIMULATED_DETECTION=1 docker compose up --build -d`.
+Create a trip and a detection case, then submit one of the approved fixtures to
+the case image endpoint. The black-bag fixture creates an alert at
+`http://localhost:8080/driver/`. The empty-seat fixture closes the case without
+an alert. See the [API contract](docs/api-contract.md#opt-in-simulated-detection)
+for fixture paths and replay behavior. Start Compose without the setting to use
+the scripted mock inbox.
 
 ## Project contracts
 
@@ -163,7 +179,8 @@ npm run verify
 - [Team handoff notes](docs/handoff-for-team.md)
 - [User journey](docs/user-journey.md)
 - [Demo story](docs/demo-story.md)
-- [Privacy integration notes](triptrace-redaction/INTEGRATION.md)
+- [Privacy and evidence contract](docs/phase-4-evidence-contract.md)
+- [Matching Rule Matrix](docs/MATCHING_RULE_MATRIX.md)
 
 ## Development data
 

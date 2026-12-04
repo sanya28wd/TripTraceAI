@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#040605">
+    <title>Sign in — TripTrace AI</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/components.css">
+    <link rel="stylesheet" href="/css/motion.css">
+    <link rel="stylesheet" href="/css/pages/signin.css">
+    <script src="/js/ui.js" defer></script>
+    <script src="/js/glow-wave.js" defer></script>
+    <script src="/js/signin.js" defer></script>
+  </head>
+  <body class="signin" data-aurora="calm">
+    <div class="glow-wave glow-wave--page"></div>
+    <header data-topbar data-active=""></header>
+
+    <main class="container signin-grid">
+      <section class="signin-hero" aria-labelledby="signin-word">
+        <h1 id="signin-word" class="signin-word">
+          <span class="hero-line"><span>TRIP</span></span>
+          <span class="hero-line"><span>TRACE<em>.</em></span></span>
+        </h1>
+        <p class="signin-tag">Left it on a ride? Get it back.</p>
+      </section>
+
+      <section class="signin-card glass" aria-labelledby="signin-title">
+        <h2 id="signin-title" class="visually-hidden">Sign in to the demo</h2>
+
+        <div class="field">
+          <span class="field-label" id="role-label">Continue as</span>
+          <div class="segmented" id="role-picker" role="group" aria-labelledby="role-label">
+            <button type="button" data-value="passenger" aria-pressed="true">Passenger</button>
+            <button type="button" data-value="driver" aria-pressed="false">Driver</button>
+            <button type="button" data-value="operations" aria-pressed="false">Operations</button>
+          </div>
+        </div>
+
+        <form id="signin-form" novalidate>
+          <div class="field">
+            <label for="email">Email</label>
+            <input class="input input--line" id="email" name="email" type="email" placeholder="you@example.com" autocomplete="email" required>
+          </div>
+          <div class="field">
+            <div class="field-row">
+              <label class="field-label" for="password">Password</label>
+              <button class="link-btn" type="button" id="forgot">Forgot password?</button>
+            </div>
+            <input class="input input--line" id="password" name="password" type="password" placeholder="••••••••" autocomplete="current-password" required>
+          </div>
+          <button class="btn btn--primary btn--block" type="submit"><span class="btn-label">Sign in</span><i data-icon="arrow-right" class="icon--move"></i></button>
+          <p class="form-error" id="signin-error" role="alert"></p>
+        </form>
+
+        <div class="divider">or</div>
+
+        <a class="btn btn--block" id="guest-link" href="/passenger/"><i data-icon="sparkles"></i><span>Explore without an account</span></a>
+
+        <p class="signin-note">Demo access only — accounts aren’t live yet. Nothing you type here is sent or stored.</p>
+      </section>
+    </main>
+  </body>
+</html>

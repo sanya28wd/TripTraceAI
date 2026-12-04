@@ -1,6 +1,11 @@
 # macOS Finder metadata
 .DS_Store
 
+# Local environment configuration and generated Python bytecode.
+.env
+__pycache__/
+*.pyc
+
 # Never commit staged images or other dataset contents.
 api/node_modules/
 data/staged/*
@@ -18,6 +23,9 @@ data/labels/*
 
 # Local API database and uploaded objects (Phase 3). Never commit case data.
 api/storage/
+
+# Local demo video source (58 MB). The compressed copy lives in web/assets/media/.
+/demo-video.mp4
 
 # Dataset tooling environment and local review images.
 data/.venv/
@@ -38,4 +46,6 @@ data/labels/leftincar-v1-card-splits/*
 ml/.venv/
 ml/runs/
 ml/scripts/__pycache__/
-.env
+
+# Workspace frontend verification tooling.
+/node_modules/

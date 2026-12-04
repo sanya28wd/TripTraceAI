@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Operations Review | TripTrace AI</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/components.css">
+    <link rel="stylesheet" href="/css/motion.css">
+    <link rel="stylesheet" href="/css/pages/operations.css">
+    <script src="/js/ui.js" defer></script>
+    <script src="/js/operations-review.js" type="module"></script>
+  </head>
+  <body class="operations-page">
+    <header data-topbar data-active="operations"></header>
+    <main class="container operations">
+      <header class="operations-intro">
+        <h1>Operations Review</h1>
+        <p class="muted">Checkpoint demo · Decisions stay in this tab.</p>
+      </header>
+      <p id="queue-feedback" class="visually-hidden" role="status">Loading review cases…</p>
+      <div id="queue-loading" class="operations-layout" aria-hidden="true">
+        <div class="review-skeleton review-skeleton--queue"></div>
+        <div class="review-skeleton"></div>
+      </div>
+      <section id="queue-error" class="review-panel" aria-labelledby="queue-error-title" hidden>
+        <h2 id="queue-error-title" role="alert"></h2>
+        <button type="button" id="queue-retry" class="btn">Retry</button>
+        <button type="button" id="queue-reset" class="btn" hidden>Clear saved demo decisions</button>
+      </section>
+      <section id="queue-empty" class="review-panel" aria-labelledby="queue-empty-title" hidden>
+        <h2 id="queue-empty-title" tabindex="-1">No cases in the review queue</h2>
+      </section>
+      <p id="decision-feedback" class="visually-hidden" role="status"></p>
+      <div id="review-workspace" class="operations-layout" hidden>
+        <section class="operations-queue" aria-labelledby="queue-title">
+          <h2 id="queue-title">Case queue</h2>
+          <ul id="review-queue"></ul>
+        </section>
+        <section class="operations-detail" aria-labelledby="case-title">
+          <header class="operations-case">
+            <div>
+              <p id="case-reference" class="mono muted"></p>
+              <h2 id="case-title" tabindex="-1"></h2>
+              <p id="case-category" class="muted"></p>
+            </div>
+            <p id="case-status" class="review-badge"></p>
+          </header>
+          <aside id="review-banner" class="review-banner" aria-labelledby="banner-title" hidden>
+            <h3 id="banner-title"></h3>
+            <p id="banner-reason"></p>
+          </aside>
+          <div class="operations-columns">
+            <div class="operations-evidence">
+              <section class="review-panel" aria-labelledby="evidence-title">
+                <h3 id="evidence-title">Evidence summary</h3>
+                <p id="found-context" class="muted review-secondary"></p>
+                <table class="evidence-table">
+                  <thead><tr><th scope="col">Attribute</th><th scope="col">Passenger claim</th><th scope="col">Found item</th></tr></thead>
+                  <tbody id="evidence-rows"></tbody>
+                </table>
+                <div id="redactions" class="review-redactions" hidden>
+                  <h4>Sensitive fields</h4>
+                  <ul id="redaction-list"></ul>
+                </div>
+              </section>
+              <section class="review-panel" aria-labelledby="match-title">
+                <div class="review-panel-heading">
+                  <h3 id="match-title">Match explanation</h3>
+                  <p id="match-score" class="review-score"></p>
+                </div>
+                <p id="match-summary" class="muted review-secondary"></p>
+                <dl id="match-attributes" class="review-attributes"></dl>
+                <ul id="match-conflicts" class="review-conflicts" aria-label="Conflicting attributes"></ul>
+              </section>
+            </div>
+            <div class="operations-evidence">
+              <section class="review-panel" aria-labelledby="decision-title">
+                <h3 id="decision-title">Reviewer decision</h3>
+                <p id="decision-closed" class="review-secondary muted" hidden>This case is closed.</p>
+                <form id="decision-form" novalidate>
+                  <fieldset>
+                    <label for="decision-action">Action</label>
+                    <select id="decision-action" required aria-describedby="decision-action-error">
+                      <option value="">Choose an action</option>
+                      <option value="ACCEPT_CANDIDATE">Accept candidate match</option>
+                      <option value="REQUEST_CLARIFICATION">Request clarification</option>
+                      <option value="CLOSE_CASE">Close case</option>
+                    </select>
+                    <p id="decision-action-error" class="form-error" hidden></p>
+                    <label for="decision-note">Reviewer note</label>
+                    <textarea id="decision-note" required maxlength="500" rows="4" aria-describedby="decision-guidance decision-note-error"></textarea>
+                    <p id="decision-guidance" class="muted">Use safe item details. Keep personal information out of the note.</p>
+                    <p id="decision-note-error" class="form-error" hidden></p>
+                    <div id="handover-guard" hidden>
+                      <label>
+                        <input id="handover-confirmation" type="checkbox">
+                        <span>I have verified item ownership and handover eligibility.</span>
+                      </label>
+                    </div>
+                    <button class="btn btn--primary btn--block" id="decision-submit" type="submit">Record decision</button>
+                  </fieldset>
+                  <p id="decision-error" class="form-error" role="alert"></p>
+                </form>
+              </section>
+              <section class="review-panel" aria-labelledby="audit-title">
+                <h3 id="audit-title">Decision &amp; audit history</h3>
+                <p id="audit-empty" class="review-secondary muted">No decisions recorded.</p>
+                <ol id="audit-list"></ol>
+              </section>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>
