@@ -1,0 +1,62 @@
+/*
+ * Motion. Entrances, scroll reveals and page-to-page transitions.
+ * Everything here is switched off for people who ask for reduced motion.
+ */
+
+/* Cross-page transitions in browsers that support them (others navigate normally). */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: page-out 220ms var(--ease-out) both; }
+::view-transition-new(root) { animation: page-in 420ms var(--ease-out) both; }
+
+/* Page entrance for every main region. */
+.page-enter > * { animation: rise-in 700ms var(--ease-out) both; }
+.page-enter > *:nth-child(2) { animation-delay: 80ms; }
+.page-enter > *:nth-child(3) { animation-delay: 160ms; }
+.page-enter > *:nth-child(4) { animation-delay: 240ms; }
+
+/* Elements that become visible (steps, panels) slide up when shown. */
+.enter { animation: rise-in 560ms var(--ease-out) both; }
+.pop { animation: pop-in 520ms var(--ease-spring) both; }
+
+/* Staggered lists: set --i on each child. */
+.stagger > * { animation: rise-in 560ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 70ms); }
+
+/* Scroll reveal: ui.js adds .is-visible when the element enters the viewport. */
+.reveal { opacity: 0; transform: translateY(28px); transition: opacity 900ms var(--ease-out), transform 900ms var(--ease-out); transition-delay: var(--delay, 0ms); }
+.reveal.is-visible { opacity: 1; transform: none; }
+
+@keyframes rise-in { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes page-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes page-out { to { opacity: 0; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@keyframes shake { 0%, 100% { transform: none; } 25% { transform: translateX(-5px); } 50% { transform: translateX(4px); } 75% { transform: translateX(-2px); } }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 60%, transparent); } 100% { box-shadow: 0 0 0 9px transparent; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(14px) scale(0.96); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@keyframes splash-mark { from { opacity: 0; transform: scale(0.6) rotate(-20deg); } }
+@keyframes splash-load { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes splash-out { to { opacity: 0; visibility: hidden; } }
+@keyframes aurora-a { to { transform: rotate(-18deg) translate(10vmax, -6vmax) scale(1.15); } }
+@keyframes aurora-b { to { transform: rotate(30deg) translate(-8vmax, 6vmax) scale(0.9); } }
+@keyframes aurora-c { to { transform: translate(-12vmax, -8vmax) scale(1.2); } }
+@keyframes marquee { to { transform: translateX(-50%); } }
+@keyframes float { 50% { transform: translateY(-10px); } }
+@keyframes scan { 0% { top: 0; opacity: 0; } 10% { opacity: 1; } 90% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes fill-bar { from { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .reveal { opacity: 1; transform: none; }
+  .splash { display: none; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}

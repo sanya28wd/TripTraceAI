@@ -27,3 +27,13 @@ flowchart LR
 | Driver detail | Larger approved crop, retrieval guidance, allowed actions, neutral completion result | Handover authorization and ownership decision |
 
 `TRIP-1001` creates one alert only when its assigned driver, detected item, `noItem: false`, privacy-approved crop, and safe image metadata are present. Otherwise the case is routed to operations review without an incomplete driver alert. The driver inbox refreshes every 15 seconds while open; it has no device push capability. API state resets when the service restarts.
+
+## Phase 4 additions
+
+| Route | Screen | Safe display | Excluded data |
+| --- | --- | --- | --- |
+| `/` | Landing page with demo video | Product overview, sample result preview | Real case data |
+| `/signin/` | Demo sign-in, routes by role | Nothing is sent or stored | No real authentication yet |
+| `/results/` | Operations safe results (Phase 4) | Category, confidence band, seat-area hint, redacted crop, redaction status, case history | Raw images, raw confidence scores, bounding-box coordinates |
+
+`/` used to redirect to `/passenger/`. It now serves the landing page. See [phase-4-evidence-contract.md](phase-4-evidence-contract.md) for the data the Results screen expects.

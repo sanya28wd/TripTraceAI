@@ -2,16 +2,170 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>TripTrace AI — Phase 0</title>
-    <link rel="icon" href="data:,">
-    <link rel="stylesheet" href="style.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#040605">
+    <meta name="description" content="TripTrace AI helps passengers recover items left in a vehicle, with privacy redaction before anything is stored.">
+    <title>TripTrace AI — Left it on a ride? Get it back, privately.</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/components.css">
+    <link rel="stylesheet" href="/css/motion.css">
+    <link rel="stylesheet" href="/css/pages/landing.css">
+    <script src="/js/ui.js" defer></script>
+    <script src="/js/glow-wave.js" defer></script>
+    <script src="/js/landing.js" defer></script>
   </head>
-  <body>
-    <main class="shell">
-      <p class="eyebrow">TripTrace AI</p>
-      <h1>Opening passenger support…</h1>
-      <p class="lede">If you are not redirected, <a href="/passenger/">open passenger support</a>.</p>
+  <body class="landing">
+    <header data-topbar data-active="home"></header>
+
+    <main>
+      <!-- Hero -->
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-media" aria-hidden="true">
+          <video id="hero-video" muted loop playsinline preload="metadata" poster="/assets/media/demo-poster.jpg">
+            <source src="/assets/media/demo.mp4" type="video/mp4">
+          </video>
+        </div>
+
+        <div class="container hero-grid page-enter">
+          <div class="hero-copy">
+            <p class="eyebrow eyebrow--accent"><span class="chip chip--ok chip--pulse">Privacy-first</span> Lost &amp; found for rides</p>
+            <h1 id="hero-title" class="hero-title">
+              <span class="hero-line"><span>TRIP</span></span>
+              <span class="hero-line"><span>TRACE<em>.</em></span></span>
+            </h1>
+            <p class="hero-tagline">Left it on a ride? Get it back&nbsp;— <span class="accent-italic">privately.</span></p>
+            <div class="hero-actions">
+              <a class="btn btn--primary" href="/passenger/"><span>Report an item</span><i data-icon="arrow-right" class="icon--move"></i></a>
+              <a class="btn" href="#demo"><i data-icon="play"></i><span>Watch the demo</span></a>
+            </div>
+          </div>
+
+          <!-- Live preview of a safe result, mirrors the Results screen. -->
+          <aside class="hero-card glass card-pad" aria-label="Example of a safe detection result">
+            <div class="card-head">
+              <span class="eyebrow">TRIP-1001</span>
+              <span class="chip chip--ok"><i data-icon="shield-check"></i>Redacted</span>
+            </div>
+            <ol class="mini-pipeline" aria-label="Pipeline steps">
+              <li style="--i:0"><i data-icon="upload"></i><span>Upload</span></li>
+              <li style="--i:1"><i data-icon="eye-off"></i><span>Redact</span></li>
+              <li style="--i:2"><i data-icon="scan"></i><span>Detect</span></li>
+              <li style="--i:3"><i data-icon="check"></i><span>Result</span></li>
+            </ol>
+            <div class="mini-result">
+              <div class="mini-crop">
+                <img src="/assets/mock/black-bag-safe-crop.png" alt="Redacted crop of a black bag">
+                <span class="scanline" aria-hidden="true"></span>
+              </div>
+              <dl>
+                <div><dt>Item</dt><dd>Bag · black</dd></div>
+                <div><dt>Where</dt><dd>Rear, middle seat</dd></div>
+                <div><dt>Confidence</dt><dd><span class="band band--high" aria-hidden="true"><i></i><i></i><i></i></span> High</dd></div>
+              </dl>
+            </div>
+            <p class="hero-card-foot"><i data-icon="lock"></i> Only the redacted crop is ever stored.</p>
+          </aside>
+        </div>
+
+        <a class="scroll-cue" href="#how" aria-label="Scroll to how it works"><span></span></a>
+      </section>
+
+      <!-- Trust marquee -->
+      <div class="marquee" aria-label="Product principles">
+        <div class="marquee-track">
+          <span>Redacted before storage</span><span>No raw cabin images</span><span>Never an invented object</span><span>People review sensitive items</span><span>Clear no-item results</span>
+          <span aria-hidden="true">Redacted before storage</span><span aria-hidden="true">No raw cabin images</span><span aria-hidden="true">Never an invented object</span><span aria-hidden="true">People review sensitive items</span><span aria-hidden="true">Clear no-item results</span>
+        </div>
+      </div>
+
+      <!-- Roles -->
+      <section class="section container" id="how" aria-labelledby="how-title">
+        <div class="section-head reveal">
+          <p class="eyebrow">How it works</p>
+          <h2 id="how-title" class="section-title">One case. Three people.<br><span class="muted">Each sees only what they need.</span></h2>
+        </div>
+
+        <div class="role-grid">
+          <a class="role-card glass card-pad reveal" style="--delay:0ms" href="/passenger/">
+            <span class="feature-icon"><i data-icon="user"></i></span>
+            <span class="card-index">01 · PASSENGER</span>
+            <h3>Report what you lost</h3>
+            <p>Find your trip, describe the item, add a photo if you have one. You get a calm, honest status — never a guess.</p>
+            <span class="role-link">Open passenger <i data-icon="arrow-up-right" class="icon--diag"></i></span>
+          </a>
+          <a class="role-card glass card-pad reveal" style="--delay:90ms" href="/driver/">
+            <span class="feature-icon"><i data-icon="car"></i></span>
+            <span class="card-index">02 · DRIVER</span>
+            <h3>Check one clear alert</h3>
+            <p>A privacy-approved crop and a seat hint. Secure it, report nothing found, or ask operations — one tap each.</p>
+            <span class="role-link">Open driver inbox <i data-icon="arrow-up-right" class="icon--diag"></i></span>
+          </a>
+          <a class="role-card glass card-pad reveal" style="--delay:180ms" href="/results/">
+            <span class="feature-icon"><i data-icon="dashboard"></i></span>
+            <span class="card-index">03 · OPERATIONS</span>
+            <h3>Review safe results</h3>
+            <p>Category, confidence band and seat hint for each upload — plus explicit no-item and privacy-blocked outcomes.</p>
+            <span class="role-link">Open results <i data-icon="arrow-up-right" class="icon--diag"></i></span>
+          </a>
+        </div>
+      </section>
+
+      <!-- Pipeline -->
+      <section class="section container" aria-labelledby="pipeline-title">
+        <div class="pipeline glass card-pad reveal">
+          <div class="section-head">
+            <p class="eyebrow">The privacy pipeline</p>
+            <h2 id="pipeline-title" class="section-title">Privacy happens <span class="accent-italic">first.</span></h2>
+            <p class="lede">Faces, plates and documents are masked before an image is stored or looked at by a model. If redaction can’t be confirmed, the case stops there.</p>
+          </div>
+          <ol class="pipeline-steps">
+            <li class="reveal" style="--delay:0ms"><span class="pipeline-num">1</span><i data-icon="upload"></i><strong>Upload</strong><span>Photo arrives from a vehicle or passenger.</span></li>
+            <li class="reveal" style="--delay:120ms"><span class="pipeline-num">2</span><i data-icon="eye-off"></i><strong>Redact</strong><span>Private regions are masked. Failures block the case.</span></li>
+            <li class="reveal" style="--delay:240ms"><span class="pipeline-num">3</span><i data-icon="scan"></i><strong>Detect</strong><span>The detector returns a known category — or no item.</span></li>
+            <li class="reveal" style="--delay:360ms"><span class="pipeline-num">4</span><i data-icon="shield-check"></i><strong>Safe result</strong><span>Category, confidence band, seat hint. No raw image.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <!-- Demo video -->
+      <section class="section container" id="demo" aria-labelledby="demo-title">
+        <div class="section-head reveal">
+          <p class="eyebrow">Demo</p>
+          <h2 id="demo-title" class="section-title">See it in 45 seconds.</h2>
+        </div>
+        <div class="video-frame glass reveal">
+          <video id="demo-video" controls playsinline preload="none" poster="/assets/media/demo-poster.jpg">
+            <source src="/assets/media/demo.mp4" type="video/mp4">
+            Your browser can’t play this video. <a href="/assets/media/demo.mp4">Download the demo</a>.
+          </video>
+          <button class="video-play" id="demo-play" type="button" aria-label="Play the demo video">
+            <span class="video-play-ring"><i data-icon="play"></i></span>
+            <span class="video-play-label">Play demo</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- CTA -->
+      <section class="section container">
+        <div class="cta glass reveal">
+          <div class="glow-wave"></div>
+          <div>
+            <h2 class="section-title">Ready to try the flow?</h2>
+            <p class="muted">Use the sample trips TRIP-1001, TRIP-1002 or TRIP-1003. No personal information needed.</p>
+          </div>
+          <div class="hero-actions">
+            <a class="btn btn--primary" href="/signin/"><span>Get started</span><i data-icon="arrow-right" class="icon--move"></i></a>
+            <a class="btn" href="/results/"><span>View results</span></a>
+          </div>
+        </div>
+      </section>
     </main>
+
+    <footer class="footer container">
+      <span class="eyebrow">Secured · Redacted · Yours</span>
+      <span class="subtle">TripTrace AI · Demo build with synthetic data</span>
+    </footer>
   </body>
 </html>

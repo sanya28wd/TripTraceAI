@@ -50,7 +50,8 @@ The `api-data` Docker volume stores SQLite data and image objects. Removing the 
 
 ## Demo UI and mock data
 
-- Passenger demo: `http://localhost:8080/passenger/`
+- Scripted passenger demo: `http://localhost:8080/passenger/`
+- English and Arabic passenger conversation: `http://localhost:8080/conversation/` (requires the backend and configured model provider).
 - Driver demo: `http://localhost:8080/driver/`
 
 The passenger UI uses scripted mock trips from `api/mock-data/cases.json` (for example, `TRIP-1001` and `TRIP-2003`). Rebuild the API service after editing that file so the updated data is copied into the container:

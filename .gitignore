@@ -19,6 +19,9 @@ data/labels/*
 # Local API database and uploaded objects (Phase 3). Never commit case data.
 api/storage/
 
+# Local demo video source (58 MB). The compressed copy lives in web/assets/media/.
+/demo-video.mp4
+
 # Dataset tooling environment and local review images.
 data/.venv/
 data/scripts/__pycache__/
