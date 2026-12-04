@@ -21,6 +21,7 @@
         <p class="muted">Checkpoint demo · Decisions stay in this tab.</p>
       </header>
       <p id="queue-feedback" role="status">Loading review cases…</p>
+      <p id="decision-feedback" class="visually-hidden" role="status"></p>
       <div id="review-workspace" class="operations-layout" hidden>
         <section class="operations-queue" aria-labelledby="queue-title">
           <h2 id="queue-title">Case queue</h2>
@@ -30,7 +31,7 @@
           <header class="operations-case">
             <div>
               <p id="case-reference" class="mono muted"></p>
-              <h2 id="case-title"></h2>
+              <h2 id="case-title" tabindex="-1"></h2>
               <p id="case-category" class="muted"></p>
             </div>
             <p id="case-status" class="review-badge"></p>
@@ -61,6 +62,41 @@
                 <p id="match-summary" class="muted review-secondary"></p>
                 <dl id="match-attributes" class="review-attributes"></dl>
                 <ul id="match-conflicts" class="review-conflicts" aria-label="Conflicting attributes"></ul>
+              </section>
+            </div>
+            <div class="operations-evidence">
+              <section class="review-panel" aria-labelledby="decision-title">
+                <h3 id="decision-title">Reviewer decision</h3>
+                <p id="decision-closed" class="review-secondary muted" hidden>This case is closed.</p>
+                <form id="decision-form" novalidate>
+                  <fieldset>
+                    <label for="decision-action">Action</label>
+                    <select id="decision-action" required aria-describedby="decision-action-error">
+                      <option value="">Choose an action</option>
+                      <option value="ACCEPT_CANDIDATE">Accept candidate match</option>
+                      <option value="REQUEST_CLARIFICATION">Request clarification</option>
+                      <option value="CLOSE_CASE">Close case</option>
+                    </select>
+                    <p id="decision-action-error" class="form-error" hidden></p>
+                    <label for="decision-note">Reviewer note</label>
+                    <textarea id="decision-note" required maxlength="500" rows="4" aria-describedby="decision-guidance decision-note-error"></textarea>
+                    <p id="decision-guidance" class="muted">Use safe item details. Keep personal information out of the note.</p>
+                    <p id="decision-note-error" class="form-error" hidden></p>
+                    <div id="handover-guard" hidden>
+                      <label>
+                        <input id="handover-confirmation" type="checkbox">
+                        <span>I have verified item ownership and handover eligibility.</span>
+                      </label>
+                    </div>
+                    <button class="btn btn--primary btn--block" id="decision-submit" type="submit">Record decision</button>
+                  </fieldset>
+                  <p id="decision-error" class="form-error" role="alert"></p>
+                </form>
+              </section>
+              <section class="review-panel" aria-labelledby="audit-title">
+                <h3 id="audit-title">Decision &amp; audit history</h3>
+                <p id="audit-empty" class="review-secondary muted">No decisions recorded.</p>
+                <ol id="audit-list"></ol>
               </section>
             </div>
           </div>

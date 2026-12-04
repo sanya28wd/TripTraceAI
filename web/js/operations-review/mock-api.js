@@ -1,4 +1,5 @@
 import { checkpointCases } from "./fixtures.js";
+import { requiresVerification } from "./policy.js";
 
 /** @typedef {import("./types.js").ReviewApi} ReviewApi */
 /** @typedef {import("./types.js").ReviewCase} ReviewCase */
@@ -14,11 +15,6 @@ const decisionStatus = {
   REQUEST_CLARIFICATION: "NEEDS_CLARIFICATION",
   CLOSE_CASE: "CLOSED",
 };
-
-/** @param {ReviewCase} reviewCase */
-export function requiresVerification(reviewCase) {
-  return reviewCase.isSensitive || reviewCase.requiresHandoverVerification;
-}
 
 /** @param {ReviewCase} reviewCase @param {ReviewerDecisionPayload} payload @param {string} timestamp @returns {ReviewCase} */
 function recordDecision(reviewCase, payload, timestamp) {
