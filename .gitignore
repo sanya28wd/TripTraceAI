@@ -38,3 +38,4 @@ data/labels/leftincar-v1-card-splits/*
 ml/.venv/
 ml/runs/
 ml/scripts/__pycache__/
+.env
