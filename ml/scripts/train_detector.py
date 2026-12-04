@@ -21,16 +21,29 @@ from training_dataset import create_training_layout, digest, verify_dataset
 
 def git_revision(repo: Path) -> str:
     """Read the checked-out commit from .git; compute nodes may forbid running git itself."""
-    head: str = (repo / ".git" / "HEAD").read_text().strip()
+    git_dir: Path = repo / ".git"
+    if git_dir.is_file():
+        pointer: str = git_dir.read_text().strip()
+        if not pointer.startswith("gitdir: "):
+            raise ValueError(f"Invalid Git directory pointer in {git_dir}")
+        git_dir = (repo / pointer.removeprefix("gitdir: ")).resolve(strict=True)
+    head: str = (git_dir / "HEAD").read_text().strip()
     if not head.startswith("ref: "):
         return head
     reference: str = head.removeprefix("ref: ")
-    loose: Path = repo / ".git" / reference
-    if loose.is_file():
-        return loose.read_text().strip()
-    for line in (repo / ".git" / "packed-refs").read_text().splitlines():
-        if line.endswith(" " + reference):
-            return line.split()[0]
+    common_file: Path = git_dir / "commondir"
+    common_dir: Path = git_dir
+    if common_file.is_file():
+        common_dir = (git_dir / common_file.read_text().strip()).resolve(strict=True)
+    for directory in dict.fromkeys((git_dir, common_dir)):
+        loose: Path = directory / reference
+        if loose.is_file():
+            return loose.read_text().strip()
+        packed: Path = directory / "packed-refs"
+        if packed.is_file():
+            for line in packed.read_text().splitlines():
+                if line.endswith(" " + reference):
+                    return line.split()[0]
     raise ValueError(f"Cannot resolve git reference {reference} in {repo}")
 
 

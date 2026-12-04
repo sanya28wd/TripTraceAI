@@ -54,9 +54,16 @@ def evaluate(dataset: Path, pilot: Path, threshold: float) -> None:
     for line in (dataset / "synthetic-labels" / "ground-truth.jsonl").read_text().splitlines():
         row: dict[str, object] = json.loads(line)
         truth[cast(str, row["image"])] = row
+    manifest: Path = pilot / "summary.json"
+    if not manifest.is_file():
+        raise ValueError(f"Pilot {pilot} has no completion summary")
+    completion: dict[str, object] = json.loads(manifest.read_text())
+    if completion.get("status") != "vlm_pilot_complete_audit_pending":
+        raise ValueError(f"Pilot {pilot} did not finish")
     results: list[dict[str, object]] = [json.loads(line) for line in (pilot / "vlm-results.jsonl").read_text().splitlines()]
-    if not results:
-        raise ValueError(f"No pilot results in {pilot}")
+    image_ids: list[str] = [cast(str, row["image"]) for row in results]
+    if not results or completion.get("images") != len(results) or len(set(image_ids)) != len(results):
+        raise ValueError(f"Pilot {pilot} has missing or duplicate image results")
     matched_iou: list[float] = []
     missed: int = 0
     unmatched: Counter[str] = Counter()
@@ -114,11 +121,16 @@ def evaluate(dataset: Path, pilot: Path, threshold: float) -> None:
         "caveats": ["pilot sample, not a benchmark", "ground truth has no categories; suggestions are unverified",
                     "unmatched candidates elsewhere may be real unlabelled objects; inspect previews"],
         "per_image": per_image, "training_authorized": False}
-    (pilot / "ground-truth-evaluation.json").write_text(json.dumps(summary, indent=2) + "\n")
-    with (pilot / "category-review.csv").open("x", newline="") as stream:
+    evaluation_output: Path = pilot / "ground-truth-evaluation.json"
+    review_output: Path = pilot / "category-review.csv"
+    if evaluation_output.exists() or review_output.exists():
+        raise FileExistsError(f"Evaluation output already exists in {pilot}")
+    with review_output.open("x", newline="") as stream:
         writer: csv.DictWriter[str] = csv.DictWriter(stream, fieldnames=list(rows[0]) if rows else ["image"])
         writer.writeheader()
         writer.writerows(rows)
+    with evaluation_output.open("x") as stream:
+        stream.write(json.dumps(summary, indent=2) + "\n")
     print(json.dumps({key: value for key, value in summary.items() if key != "per_image"}, indent=2))
 
 
