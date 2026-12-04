@@ -1,6 +1,11 @@
 # macOS Finder metadata
 .DS_Store
 
+# Local environment configuration and generated Python bytecode.
+.env
+__pycache__/
+*.pyc
+
 # Never commit staged images or other dataset contents.
 api/node_modules/
 data/staged/*
