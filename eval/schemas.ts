@@ -43,11 +43,11 @@ const pairFields = [
   "pair_id", "category", "trip_id", "claim", "evidence", "expected_route", "is_sensitive", "has_conflict",
 ];
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-export function hasFields(value: Record<string, unknown>, fields: readonly string[]): boolean {
+function hasFields(value: Record<string, unknown>, fields: readonly string[]): boolean {
   return Object.keys(value).length === fields.length && fields.every((field) => Object.hasOwn(value, field));
 }
 

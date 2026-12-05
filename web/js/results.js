@@ -157,17 +157,31 @@ document.querySelectorAll(".filter-row button").forEach((button) => button.addEv
   renderList();
 }));
 
+const viewAtFragment = () => {
+  let caseId;
+  try { caseId = decodeURIComponent(window.location.hash.slice(1)); } catch (error) {
+    if (error instanceof URIError) return undefined;
+    throw error;
+  }
+  return views.find((view) => view.caseId === caseId);
+};
+
 window.addEventListener("hashchange", () => {
-  const caseId = decodeURIComponent(window.location.hash.slice(1));
-  if (caseId !== selectedId && views.some((view) => view.caseId === caseId)) select(caseId);
+  const view = viewAtFragment();
+  if (view !== undefined && view.caseId !== selectedId) select(view.caseId);
 });
 
 loadRecords()
   .then((records) => {
     views = records.map(buildResultView);
     renderStats();
-    const fromHash = decodeURIComponent(window.location.hash.slice(1));
-    select(views.some((view) => view.caseId === fromHash) ? fromHash : views[0].caseId);
+    const view = viewAtFragment() ?? views[0];
+    if (view === undefined) {
+      renderList();
+      detail.textContent = "No uploaded evidence yet.";
+    } else {
+      select(view.caseId);
+    }
   })
   .catch((error) => {
     console.error("Results failed to load", error);
