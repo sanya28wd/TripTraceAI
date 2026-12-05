@@ -21,7 +21,7 @@ const { DetectionConflictError, saveDetectionUpload } = require("./detection-upl
 
 const Busboy = require("busboy");
 const port = Number(process.env.PORT ?? 8000);
-const host = process.env.HOST ?? "0.0.0.0";
+const host = process.env.HOST ?? "127.0.0.1";
 const simulateUploads = process.env.TRIPTRACE_SIMULATED_DETECTION === "1";
 const mockCasesPath = path.join(__dirname, "..", "mock-data", "cases.json");
 const dataDir = process.env.DATA_DIR ?? path.join(__dirname, "..", "storage");
@@ -104,6 +104,14 @@ const loadMockCases = () => {
 const sendJson = (response, statusCode, payload) => {
   response.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
   response.end(JSON.stringify(payload));
+};
+
+/** @param {http.IncomingMessage} request @returns {boolean} */
+const isLocalRequest = (request) => {
+  const authority = request.headers.host ?? "";
+  if (!/^(?:localhost|127\.0\.0\.1|\[::1\]|api)(?::\d{1,5})?$/i.test(authority)) return false;
+  const origin = URL.parse(`http://${authority}`)?.origin;
+  return origin !== undefined && (request.headers.origin === undefined || request.headers.origin === origin);
 };
 
 /** @param {http.IncomingMessage} request @returns {Promise<unknown>} */
@@ -571,7 +579,18 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
   const driverInbox = createDriverInbox(db, demoDriver.driverId);
 
   return async (request, response) => {
-    const requestUrl = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
+    if (!isLocalRequest(request)) {
+      return sendJson(response, 403, { error: "request_not_local", message: "Use the local TripTrace origin." });
+    }
+    const target = request.url ?? "/";
+    const requestUrl = target.startsWith("/") && URL.parse(target, "http://localhost");
+    try {
+      if (!requestUrl || requestUrl.origin !== "http://localhost") throw new URIError("Invalid request target.");
+      decodeURI(requestUrl.pathname);
+    } catch (error) {
+      if (!(error instanceof URIError)) throw error;
+      return sendJson(response, 400, { error: "invalid_request_target", message: "The request path is invalid." });
+    }
     if (request.method === "GET" && requestUrl.pathname === "/health") return sendJson(response, 200, { status: "ok" });
 
     if (request.method === "POST" && requestUrl.pathname === "/v1/trips") {
@@ -812,7 +831,7 @@ if (require.main === module) {
   const server = http.createServer((request, response) => {
     // An unexpected error becomes a safe 500 instead of crashing the process and losing every request.
     Promise.resolve(handleRequest(request, response)).catch((error) => {
-      console.error(JSON.stringify({ message: "Unhandled request error", path: request.url, error: error instanceof Error ? error.message : String(error), causes: error instanceof AggregateError ? error.errors.map((cause) => cause instanceof Error ? cause.message : String(cause)) : [] }));
+      console.error(JSON.stringify({ message: "Unhandled request error", method: request.method, errorType: error instanceof Error ? error.name : "unknown" }));
       if (!response.headersSent) sendJson(response, 500, { error: "internal_error", message: "Something went wrong. Please try again." });
       else response.end();
     });

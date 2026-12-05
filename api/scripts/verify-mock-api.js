@@ -94,6 +94,9 @@ const verify = async () => {
   try {
     const { response: health, payload: healthPayload } = await request(baseUrl, "/health");
     if (!health.ok || healthPayload.status !== "ok") throw new Error("Health check failed.");
+    const { response: localBrowser } = await request(baseUrl, "/health", { headers: { Origin: baseUrl } });
+    const { response: otherOrigin } = await request(baseUrl, "/health", { headers: { Origin: "https://example.invalid" } });
+    if (!localBrowser.ok || otherOrigin.status !== 403) throw new Error("Local browser origin guard failed.");
     const { response: session, payload: sessionPayload } = await request(baseUrl, "/v1/mock/driver/session");
     if (!session.ok || sessionPayload.driver.driverId !== "DRIVER-MOCK-001" || sessionPayload.vehicle.vehicleId !== "VEHICLE-MOCK-204") throw new Error("Driver session failed.");
     const { payload: emptyInbox } = await request(baseUrl, "/v1/mock/driver/alerts");
