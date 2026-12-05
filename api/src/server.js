@@ -7,8 +7,7 @@ const { randomUUID } = require("node:crypto");
 const { openDatabase } = require("./db");
 const { createTrip, getTrip } = require("./trips-repo");
 const { caseSourceTypes, createCase, getCase, getCaseTimeline, isCaseSourceType, TripNotFoundError } = require("./cases-repo");
-const { bytesMatchContentType, CaseNotFoundError, getServableImage, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, saveCaseImage } = require("./images-repo");
-const { getObjectPath } = require("./object-store");
+const { bytesMatchContentType, CaseNotFoundError, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, readServableImage, saveCaseImage } = require("./images-repo");
 const { describeEvidence } = require("./evidence-describer");
 const { maxClaimChars, parseClaim } = require("./claim-parser");
 const { createCaseModels } = require("./case-models");
@@ -553,9 +552,9 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
     }
     const imageMatch = requestUrl.pathname.match(/^\/v1\/images\/([^/]+)$/);
     if (request.method === "GET" && imageMatch) {
-      const image = getServableImage(db, decodeURIComponent(imageMatch[1]));
-      if (image === null) return sendJson(response, 404, { error: "image_not_found", message: "No image exists for this ID." });
-      const bytes = await fs.promises.readFile(getObjectPath(dataDir, image.storageKey));
+      const stored = await readServableImage(db, dataDir, decodeURIComponent(imageMatch[1]));
+      if (stored === null) return sendJson(response, 404, { error: "image_not_found", message: "No image exists for this ID." });
+      const { image, bytes } = stored;
       response.writeHead(200, {
         "Content-Type": image.contentType,
         "Content-Length": bytes.byteLength,
