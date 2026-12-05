@@ -9,13 +9,14 @@ The caller treats anything other than a well-formed "passed" as a block.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import logging
 import os
-import threading
 from typing import Sequence
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from redaction import ALLOWED_FORMATS, Detector, redact_image
@@ -30,7 +31,7 @@ def _failed(status_code: int, reason: str) -> JSONResponse:
 
 def create_app(detectors: Sequence[Detector] | None) -> FastAPI:
     app = FastAPI(title="TripTrace privacy gateway", docs_url=None, redoc_url=None)
-    lock = threading.Lock()  # detector models are not safe to call concurrently
+    lock = asyncio.Lock()  # detector models are not safe to call concurrently
 
     @app.get("/health")
     def health():
@@ -45,16 +46,24 @@ def create_app(detectors: Sequence[Detector] | None) -> FastAPI:
         content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
         if content_type not in ALLOWED_FORMATS.values():
             return _failed(415, "unsupported_format")
-        if int(request.headers.get("content-length") or 0) > MAX_BODY_BYTES:
+        try:
+            declared_length = int(request.headers.get("content-length", "0"))
+        except ValueError:
+            return _failed(400, "invalid_content_length")
+        if declared_length < 0:
+            return _failed(400, "invalid_content_length")
+        if declared_length > MAX_BODY_BYTES:
             return _failed(413, "image_too_large")
-        body = await request.body()
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > MAX_BODY_BYTES:
+                return _failed(413, "image_too_large")
+            body.extend(chunk)
         if not body:
             return _failed(400, "empty_image")
-        if len(body) > MAX_BODY_BYTES:
-            return _failed(413, "image_too_large")
 
-        with lock:
-            result = redact_image(body, detectors)
+        async with lock:
+            result = await run_in_threadpool(redact_image, bytes(body), detectors)
         if result.status != "passed" or result.image_bytes is None:
             return {"status": "failed", "reason": result.reason or "internal_error", "report": result.report()}
         return {

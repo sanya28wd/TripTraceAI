@@ -1,0 +1,6 @@
+*
+!app.py
+!build_vocab.py
+!detectors.py
+!redaction.py
+!requirements.txt

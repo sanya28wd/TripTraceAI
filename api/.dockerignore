@@ -1,0 +1,9 @@
+*
+!package.json
+!package-lock.json
+!mock-data/
+!mock-data/**
+!scripts/
+!scripts/**
+!src/
+!src/**

@@ -1,5 +1,7 @@
 "use strict";
 
+const { readProviderJson } = require("./provider-response");
+
 /**
  * Client for the privacy gateway (privacy-service/). Every image must pass through redactImage
  * before it is stored. It never throws and never returns bytes unless the gateway said
@@ -13,6 +15,8 @@
 /** @typedef {(input: {bytes: Uint8Array, contentType: string}) => Promise<RedactionPassed | RedactionFailed>} RedactImage */
 
 const allowedContentTypes = new Set(["image/jpeg", "image/png"]);
+// The gateway can return a lossless, base64-encoded RGB image up to 25 megapixels.
+const maxResponseBytes = 112 * 1024 * 1024;
 // Reasons end up in the audit log, so accept only short machine codes from the gateway.
 const reasonPattern = /^[a-z_]{1,40}(:[a-z0-9_-]{1,40})?$/;
 
@@ -30,6 +34,7 @@ const redactImage = async ({ bytes, contentType }) => {
   try {
     response = await fetch(`${baseUrl}/v1/redact`, {
       method: "POST",
+      redirect: "error",
       headers: { "Content-Type": contentType },
       body: bytes,
       signal: AbortSignal.timeout(timeoutMs),
@@ -39,7 +44,7 @@ const redactImage = async ({ bytes, contentType }) => {
   }
   /** @type {unknown} */ let payload;
   try {
-    payload = await response.json();
+    payload = await readProviderJson(response, response.ok ? maxResponseBytes : 16 * 1024);
   } catch {
     return failed("redaction_bad_response");
   }

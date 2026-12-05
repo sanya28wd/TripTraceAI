@@ -3,8 +3,8 @@
 /*
  * Demo mode for static hosting (for example Vercel), where the TripTrace API is not running.
  *
- * The first /v1/ request goes to the real API. If nothing answers with JSON, this file answers
- * /v1/mock/* requests in the browser instead, copying the behaviour of api/src/server.js.
+ * The first /v1/ request goes to the real API. A static host's missing-route response enables
+ * the browser adapter for /v1/mock/* requests.
  * Locally with Docker the real API answers, so this never switches on.
  *
  * State is kept in localStorage, so a report made on the passenger page creates an alert in the
@@ -22,6 +22,7 @@
   const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
   let mode = null; // null until decided, then "real" or "demo"
   let memoryState = null;
+  let resetPending = new URLSearchParams(window.location.search).has("reset-demo");
 
   const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
@@ -33,7 +34,11 @@
 
   const load = async () => {
     try {
-      if (new URLSearchParams(window.location.search).has("reset-demo")) window.localStorage.removeItem(STORE_KEY);
+      if (resetPending) {
+        resetPending = false;
+        memoryState = null;
+        window.localStorage.removeItem(STORE_KEY);
+      }
       const stored = window.localStorage.getItem(STORE_KEY);
       if (stored) return JSON.parse(stored);
     } catch { /* storage blocked or corrupt: start fresh */ }
@@ -74,7 +79,34 @@
   const notFoundTrip = () => json(404, { error: "trip_not_found", safePassengerMessage: "We could not verify this request from the available information." });
   const notFoundAlert = () => json(404, { error: "alert_not_found", message: "No assigned mock alert exists for this ID." });
 
+  const validateClaim = async (form) => {
+    const invalid = () => json(400, { error: "invalid_claim", message: "A tripId, description, and language are required." });
+    if (!(form instanceof FormData)) return invalid();
+    for (const field of ["tripId", "description", "language"]) {
+      const value = form.get(field);
+      if (typeof value !== "string" || value.trim() === "") return invalid();
+    }
+    const image = form.get("itemImage");
+    if (!(image instanceof File) || !image.name) return null;
+    if (form.get("imageConsent") !== "true") return invalid();
+    const invalidImage = (message) => json(400, { error: "invalid_image", message });
+    if (image.size === 0) return invalidImage("The uploaded image is empty.");
+    if (image.size > MAX_IMAGE_BYTES) return invalidImage("Image must be 5 MB or smaller.");
+    const signature = String.fromCharCode(...new Uint8Array(await image.slice(0, 12).arrayBuffer()));
+    const mime = signature.startsWith("\xff\xd8\xff") ? "image/jpeg"
+      : signature.startsWith("\x89PNG\r\n\x1a\n") ? "image/png"
+      : signature.startsWith("RIFF") && signature.slice(8) === "WEBP" ? "image/webp" : null;
+    if (mime === null) return invalidImage("Unsupported or invalid image. Upload a valid JPG, PNG, or WebP file.");
+    if (image.type !== mime) return invalidImage("The uploaded file type does not match its contents.");
+    return null;
+  };
+
   const handle = async (method, pathname, init) => {
+    const isClaim = method === "POST" && pathname === "/v1/mock/claims";
+    if (isClaim) {
+      const rejected = await validateClaim(init?.body);
+      if (rejected !== null) return rejected;
+    }
     const state = await load();
     const findCase = (tripId) => state.cases.find((c) => c.tripId === tripId) ?? null;
     const findAlert = (id) => state.alerts.find((a) => a.alertId === id && a.assignedDriverId === demoDriver.driverId) ?? null;
@@ -136,17 +168,8 @@
       return c === null ? notFoundTrip() : json(200, passengerCaseView(c));
     }
 
-    if (method === "POST" && pathname === "/v1/mock/claims") {
-      const form = init?.body;
-      const tripId = form instanceof FormData ? String(form.get("tripId") ?? "") : "";
-      if (!tripId || !form.get("description")) return json(400, { error: "invalid_claim", message: "A tripId, description, and language are required." });
-      const image = form.get("itemImage");
-      if (image instanceof File && image.size > 0) {
-        if (form.get("imageConsent") !== "true") return json(400, { error: "invalid_claim", message: "Photo upload requires consent." });
-        if (!["image/jpeg", "image/png", "image/webp"].includes(image.type) || image.size > MAX_IMAGE_BYTES) {
-          return json(400, { error: "invalid_image", message: "Only JPEG, PNG or WebP images up to 5 MB are accepted." });
-        }
-      }
+    if (isClaim) {
+      const tripId = init.body.get("tripId");
       const c = findCase(tripId);
       if (c === null) return notFoundTrip();
       if (c.status !== "detected") return json(200, passengerCaseView(c));
@@ -187,14 +210,12 @@
     const method = (init?.method ?? (typeof input === "string" ? "GET" : input.method) ?? "GET").toUpperCase();
 
     if (mode !== "demo") {
-      try {
-        const response = await realFetch(input, init);
-        if ((response.headers.get("content-type") ?? "").includes("application/json")) {
-          mode = "real";
-          return response;
-        }
-      } catch { /* no API reachable */ }
-      if (mode === "real") throw new TypeError("The TripTrace API stopped responding.");
+      const response = await realFetch(input, init);
+      if ((response.headers.get("content-type") ?? "").includes("application/json")) {
+        mode = "real";
+        return response;
+      }
+      if (mode === "real" || ![404, 405].includes(response.status)) return response;
       mode = "demo";
       announce();
     }
