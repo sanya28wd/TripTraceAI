@@ -16,12 +16,32 @@ class SplitRow(TypedDict):
     label_sha256: str
     capture_session: str
 
+NAMES: list[str] = ["smartphone", "laptop", "suitcase", "wallet", "backpack", "clothing", "keys", "glasses", "handbag"]
+BASE_TRAIN_SHA256: str = "105711978d3f5bdea29f38f398edbb9d1551b8d09f2a2ebf977bae64b55b91b3"
+BASE_VALIDATION_SHA256: str = "51fb91c330f2e7b3607911edc340e7398db857b45c099e5a526c73fe0a2bb416"
+
+
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 def verify_dataset(dataset: Path) -> dict[str, str]:
-    """Verify every training and validation image and label against its manifest."""
-    names: list[str] = ["smartphone", "laptop", "suitcase", "wallet", "backpack", "clothing", "keys", "glasses", "handbag"]
+    """Verify every training and validation image and label against its manifest.
+
+    A dataset from build_mixed_dataset.py adds training images (recorded in mix.json);
+    its validation manifest must still be the pinned 105-image real set.
+    """
+    names: list[str] = NAMES
+    train_count: int = 543
+    if (dataset / "mix.json").is_file():
+        mix: dict[str, object] = json.loads((dataset / "mix.json").read_text())
+        base: dict[str, str] = cast(dict[str, str], mix["base_sha256"])
+        if base.get("train.json") != BASE_TRAIN_SHA256 or base.get("validation.json") != BASE_VALIDATION_SHA256:
+            raise ValueError(f"{dataset}: mix.json was not built from the approved 543/105 card-free dataset")
+        train_count = cast(int, mix["train_images"])
+        if train_count < 543:
+            raise ValueError(f"{dataset}: a mixed dataset must keep all 543 real training images")
+    if digest(dataset / "validation.json") != BASE_VALIDATION_SHA256:
+        raise ValueError(f"{dataset}: validation.json differs from the pinned 105-image real validation set")
     schema: object = yaml.safe_load((dataset / "data.yaml").read_text())
     if schema != {"train": "images/train", "val": "images/val", "nc": 9, "names": names}:
         raise ValueError(f"{dataset / 'data.yaml'}: expected the nine-class card-free schema from the dataset builder")
@@ -31,7 +51,7 @@ def verify_dataset(dataset: Path) -> dict[str, str]:
     hashes: dict[str, str] = {}
     seen_hashes: set[str] = set()
     seen_sessions: set[str] = set()
-    for manifest_name, image_split, expected_count in (("train.json", "train", 543), ("validation.json", "val", 105)):
+    for manifest_name, image_split, expected_count in (("train.json", "train", train_count), ("validation.json", "val", 105)):
         manifest: Path = dataset / manifest_name
         rows: list[SplitRow] = json.loads(manifest.read_text())
         if len(rows) != expected_count:
