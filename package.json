@@ -2,7 +2,7 @@
   "name": "triptrace-workspace",
   "private": true,
   "scripts": {
-    "test:web": "node web/smoke-test.js && node web/results-test.js",
+    "test:web": "node web/smoke-test.js && node web/results-test.js && node web/demo-adapter-test.js",
     "typecheck:web": "tsc -p tsconfig.web.json",
     "lint:web": "find web -type f -name '*.js' -exec sh -c 'for file do node --check \"$file\" || exit; done' sh {} +"
   },
