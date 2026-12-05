@@ -47,6 +47,12 @@ def iou(first: list[float], second: list[float]) -> float:
     return shared / (area(first) + area(second) - shared)
 
 
+def spreadsheet_literal(value: object) -> object:
+    if isinstance(value, str) and (value.startswith(("\t", "\r", "\n")) or value.lstrip().startswith(("=", "+", "-", "@"))):
+        return "'" + value
+    return value
+
+
 def evaluate(dataset: Path, pilot: Path, threshold: float) -> None:
     if not 0 < threshold < 1:
         raise ValueError("IoU threshold must be between 0 and 1")
@@ -126,9 +132,9 @@ def evaluate(dataset: Path, pilot: Path, threshold: float) -> None:
     if evaluation_output.exists() or review_output.exists():
         raise FileExistsError(f"Evaluation output already exists in {pilot}")
     with review_output.open("x", newline="") as stream:
-        writer: csv.DictWriter[str] = csv.DictWriter(stream, fieldnames=list(rows[0]) if rows else ["image"])
+        writer: csv.DictWriter[str] = csv.DictWriter(stream, fieldnames=list(rows[0]) if rows else ["image"], quoting=csv.QUOTE_ALL)
         writer.writeheader()
-        writer.writerows(rows)
+        writer.writerows({field: spreadsheet_literal(value) for field, value in row.items()} for row in rows)
     with evaluation_output.open("x") as stream:
         stream.write(json.dumps(summary, indent=2) + "\n")
     print(json.dumps({key: value for key, value in summary.items() if key != "per_image"}, indent=2))
