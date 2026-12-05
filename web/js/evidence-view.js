@@ -217,14 +217,16 @@
     const items = record.detection.items.map(viewItem);
     if (items.some((item) => item === null)) return invalid(record, "item_outside_taxonomy_or_band");
 
-    const allLow = items.every((item) => item.band === "low");
+    // Only a high-confidence item may alert a driver: medium is right less than half the time
+    // (detector-service/README.md), so medium is treated like low here.
+    const noneHigh = items.every((item) => item.band !== "high");
     const sensitiveItem = items.find((item) => item.sensitive);
     const anySensitive = sensitiveItem !== undefined;
     const lead = sensitiveItem ?? items[0];
     const what = nounPhrase(lead);
     const was = lead.category === "keys" ? "were" : "was";
 
-    if (allLow && !anySensitive) {
+    if (noneHigh && !anySensitive) {
       return {
         ...base,
         outcome: "low_confidence",
@@ -232,7 +234,7 @@
         chip: "Low confidence",
         icon: "help",
         title: "Possible item — not confident",
-        explanation: `The detector may have found ${what} near the ${lead.seatLabel}, but its confidence is low. Low-confidence results never alert a driver on their own.`,
+        explanation: `The detector may have found ${what} near the ${lead.seatLabel}, but its confidence isn’t high. Results below high confidence never alert a driver on their own.`,
         nextStep: "Ask the passenger a clarifying question, or review the case manually.",
         items,
         pipeline: pipeline(["done", "done", "done", "warn"]),

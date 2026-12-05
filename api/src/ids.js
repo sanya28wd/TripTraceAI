@@ -55,4 +55,7 @@ const newEventId = () => `EVENT-${randomUUID()}`;
 /** @returns {string} */
 const newImageId = () => `IMAGE-${randomUUID()}`;
 
-module.exports = { generateUniqueTripId, isTripId, newCaseId, newEventId, newImageId, newTripId, tripIdAlphabet };
+/** @returns {string} */
+const newCropId = () => `CROP-${randomUUID()}`;
+
+module.exports = { generateUniqueTripId, isTripId, newCaseId, newCropId, newEventId, newImageId, newTripId, tripIdAlphabet };

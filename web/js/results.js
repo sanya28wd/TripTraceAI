@@ -4,8 +4,9 @@
  * Results screen (Phase 4, Student A).
  * Renders the view models from evidence-view.js. All safety decisions live there.
  *
- * Data source: until Student C's evidence API ships, records come from evidence-fixtures.js.
- * To switch, replace loadRecords() with a fetch of the agreed endpoint and keep everything else.
+ * Data source: live records from GET /v1/evidence (detection uploads). When the API is
+ * unreachable or has no detection results yet, the sample records in evidence-fixtures.js are
+ * shown and the "Sample data" chip stays, so samples are never mistaken for live results.
  */
 
 const { buildResultView } = window.TT_EVIDENCE_VIEW;
@@ -16,7 +17,21 @@ let views = [];
 let selectedId = null;
 let filter = "all";
 
-const loadRecords = async () => structuredClone(window.TT_EVIDENCE_FIXTURES);
+const samples = () => structuredClone(window.TT_EVIDENCE_FIXTURES);
+const loadRecords = async () => {
+  let records;
+  try {
+    const response = await fetch("/v1/evidence", { headers: { Accept: "application/json" }, cache: "no-store" });
+    if (!response.ok) return samples();
+    ({ records } = await response.json());
+  } catch {
+    return samples();
+  }
+  if (!Array.isArray(records) || records.length === 0) return samples();
+  const chip = document.querySelector("#data-source");
+  if (chip !== null) chip.innerHTML = `${TT.icon("check")}Live data`;
+  return records;
+};
 
 const TONE_CHIP = { ok: "chip--ok", warn: "chip--warn", danger: "chip--danger", info: "chip--info", neutral: "" };
 const STEP_META = {
@@ -32,6 +47,11 @@ const EVENT_META = {
   redaction_failed: { label: "Redaction failed", icon: "shield-alert", tone: "is-danger" },
   redacted_image_stored: { label: "Redacted copy stored", icon: "lock", tone: "is-ok" },
   image_discarded: { label: "Photo discarded — not stored", icon: "x", tone: "is-danger" },
+  case_created: { label: "Case created", icon: "clock", tone: "" },
+  image_uploaded: { label: "Redacted copy stored", icon: "lock", tone: "is-ok" },
+  privacy_check_failed: { label: "Privacy check failed — not stored", icon: "shield-alert", tone: "is-danger" },
+  driver_alerted: { label: "Driver alerted", icon: "package", tone: "is-ok" },
+  detection_no_item: { label: "No item detected", icon: "search-x", tone: "" },
   item_detected: { label: "Item detected", icon: "package", tone: "is-ok" },
   no_item_detected: { label: "No item detected", icon: "search-x", tone: "" },
   clarification_requested: { label: "Clarification requested", icon: "help", tone: "is-warn" },

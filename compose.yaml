@@ -16,6 +16,8 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       - TRIPTRACE_SIMULATED_DETECTION=${TRIPTRACE_SIMULATED_DETECTION:-0}
+      - TRIPTRACE_MODEL_DETECTION=${TRIPTRACE_MODEL_DETECTION:-0}
+      - DETECTOR_URL=http://detector:8200
       - DATA_DIR=/app/storage
       - REDACTION_URL=http://privacy:8100
       - LLM_PROVIDER=${LLM_PROVIDER:-ollama}
@@ -37,6 +39,24 @@ services:
       PRIVACY_OBJECT_CONFIDENCE: ${PRIVACY_OBJECT_CONFIDENCE:-0.35}
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8100/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
+  # Trained item detector (RF-DETR Small, run F). Internal only, opt-in:
+  #   TRIPTRACE_MODEL_DETECTION=1 docker compose --profile model up --build
+  # The checkpoint is not in Git; see detector-service/README.md.
+  detector:
+    profiles: ["model"]
+    build: ./detector-service
+    restart: unless-stopped
+    environment:
+      DETECTOR_SEAT_MIRRORED: ${DETECTOR_SEAT_MIRRORED:-false}
+    volumes:
+      - "./detector-service/models:/models:ro"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8200/health')"]
       interval: 10s
       timeout: 5s
       retries: 6

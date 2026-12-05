@@ -34,6 +34,8 @@ stateDiagram-v2
 | Start | `claim_submitted` | Claim received with no detected case | passenger | `claim_submitted` | — |
 | `detected` | `manual_review` | Privacy redaction failed or was unavailable | system | `manual_review_requested` with note | `privacy_blocked` |
 | `detected` | `driver_alerted` | Safe alert sent | system | `driver_alerted` | — |
+| `detected` | `manual_review` | Detector found a sensitive item, or an item below high confidence | system | `manual_review_requested` with note | `sensitive_item_detected` or `low_confidence_detection` |
+| `detected` | `closed` | Detector found no item | system | `detection_no_item` | — |
 | `driver_alerted` | `secured` | Driver confirms the item is secure | driver | `item_secured` | — |
 | `driver_alerted` | `manual_review` | Driver reports no item | driver | `manual_review_requested` with note | `driver_reported_no_item` |
 | `driver_alerted` | `manual_review` | Driver asks operations | driver | `manual_review_requested` with note | `driver_requested_help` |

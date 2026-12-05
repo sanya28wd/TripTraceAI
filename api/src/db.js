@@ -57,6 +57,17 @@ CREATE TABLE IF NOT EXISTS detection_results (
   result_json  TEXT NOT NULL
 );
 
+-- Item crops from the trained detector, cut from the stored redacted image.
+CREATE TABLE IF NOT EXISTS detection_crops (
+  crop_id      TEXT PRIMARY KEY,
+  case_id      TEXT NOT NULL REFERENCES cases(case_id),
+  image_id     TEXT NOT NULL REFERENCES images(image_id),
+  storage_key  TEXT NOT NULL UNIQUE,
+  size_bytes   INTEGER NOT NULL,
+  sha256       TEXT NOT NULL,
+  created_at   TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS driver_alerts (
   alert_id    TEXT PRIMARY KEY,
   case_id     TEXT NOT NULL UNIQUE REFERENCES cases(case_id),

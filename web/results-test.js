@@ -46,6 +46,11 @@ const low = buildResultView(byCase("CASE-4002"));
 assert.equal(low.outcome, "low_confidence");
 assert.match(low.explanation, /never alert a driver/);
 
+// Medium confidence is not enough to alert a driver either (bag is not sensitive).
+const mediumRecord = structuredClone(byCase("CASE-4001"));
+mediumRecord.detection.items = mediumRecord.detection.items.map((item) => ({ ...item, category: "bag", confidenceBand: "medium" }));
+assert.equal(buildResultView(mediumRecord).outcome, "low_confidence");
+
 // Sensitive categories always go to a person.
 const sensitive = buildResultView(byCase("CASE-4005"));
 assert.equal(sensitive.outcome, "item");
