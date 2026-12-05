@@ -15,14 +15,16 @@ const { createCaseModels } = require("./case-models");
 const { createRateLimiter } = require("./rate-limiter");
 const { driverActions, driverTransitions, outcomeMessages } = require("./driver-actions");
 const { createDriverInbox } = require("./driver-alerts-repo");
+const { createMatchingRoutes } = require("./matching-routes");
+const { recheckClaims } = require("./matching-service");
 
 const { simulateDetection, UnsupportedFixtureError } = require("./detection-provider");
 const { DetectionConflictError, saveDetectionUpload } = require("./detection-upload");
 
-const Busboy = require("busboy");
 const port = Number(process.env.PORT ?? 8000);
 const host = process.env.HOST ?? "0.0.0.0";
 const simulateUploads = process.env.TRIPTRACE_SIMULATED_DETECTION === "1";
+const persistentInbox = simulateUploads || process.env.TRIPTRACE_PERSISTENT_INBOX === "1";
 const mockCasesPath = path.join(__dirname, "..", "mock-data", "cases.json");
 const dataDir = process.env.DATA_DIR ?? path.join(__dirname, "..", "storage");
 
@@ -225,6 +227,7 @@ const readMultipartBody = (request) => new Promise((resolve, reject) => {
   let busboy;
 
   try {
+    const Busboy = require("busboy");
     busboy = Busboy({
       headers: request.headers,
       limits: {
@@ -569,9 +572,11 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
   const replaceAlert = (nextAlert) => { alerts = alerts.map((alert) => alert.alertId === nextAlert.alertId ? nextAlert : alert); };
 
   const driverInbox = createDriverInbox(db, demoDriver.driverId);
+  const handleMatching = createMatchingRoutes({ db });
 
   return async (request, response) => {
     const requestUrl = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
+    if (await handleMatching(request, response, requestUrl)) return;
     if (request.method === "GET" && requestUrl.pathname === "/health") return sendJson(response, 200, { status: "ok" });
 
     if (request.method === "POST" && requestUrl.pathname === "/v1/trips") {
@@ -695,13 +700,13 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
     }
 
     if (request.method === "GET" && requestUrl.pathname === "/v1/driver/demo-config") {
-      return sendJson(response, 200, { inbox: simulateUploads ? "persistent" : "mock" });
+      return sendJson(response, 200, { inbox: persistentInbox ? "persistent" : "mock" });
     }
-    if (simulateUploads && request.method === "GET" && requestUrl.pathname === "/v1/driver/alerts") {
+    if (persistentInbox && request.method === "GET" && requestUrl.pathname === "/v1/driver/alerts") {
       return sendJson(response, 200, { alerts: driverInbox.list() });
     }
     const persistentAlertMatch = requestUrl.pathname.match(/^\/v1\/driver\/alerts\/([^/]+)(?:\/(read|actions))?$/);
-    if (simulateUploads && persistentAlertMatch) {
+    if (persistentInbox && persistentAlertMatch) {
       const [, encodedAlertId, operation] = persistentAlertMatch;
       const alertId = decodeURIComponent(encodedAlertId);
       const alert = driverInbox.get(alertId);
@@ -716,6 +721,7 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
         if (!isDriverActionRequest(body)) return sendJson(response, 400, { error: "invalid_driver_action", message: "A supported driver action is required." });
         const completed = driverInbox.complete(alertId, body.action, new Date().toISOString());
         if (completed === null) return sendJson(response, 409, { error: "driver_action_not_available", message: "This alert has already been completed." });
+        recheckClaims(db, completed.caseId, new Date());
         return sendJson(response, 200, completed);
       }
     }
