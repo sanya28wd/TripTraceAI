@@ -143,3 +143,20 @@ ml/.venv/bin/python ml/scripts/verify_training_dataset.py --dataset /absolute/pa
 ```
 
 The training CLI accepts `--dataset`, `--output`, `--weights` and `--config`, all required. The resume CLI accepts `--output` and `--checkpoint`, both required. GPU execution must be validated on Sharanga before a training result can be claimed.
+
+## Synthetic data and mixed-dataset experiments
+
+These tools produced the detector the app ships (run F, see [the detector service](../detector-service/README.md)).
+
+| Tool | Purpose |
+| --- | --- |
+| `synthetic/render_cabin_scene.py`, `procedural_objects.py`, `procedural_people.py` | BlenderProc front- and back-view cabin renders with procedural items, seated people and unlabelled clutter; configured by `configs/synthetic-*.json` |
+| `synthetic/relabel_renders.py`, `merge_shards.py` | Change render labels from a config, and merge render shards |
+| `slurm/synthetic_*.sbatch` | Render on Sharanga (single job or a whole `big_compute` node) |
+| `scripts/build_mixed_dataset.py` | Add reviewed pools to the approved 543/105 split; refuses any other base and keeps the 105-image validation set pinned |
+| `../data/scripts/build_sviro_negatives.py` | Object-free SVIRO scenes from other vehicles as training negatives (never the Lexus) |
+| `../data/scripts/build_sviro_vehicle_test.py` | Held-out SVIRO vehicle test set (Lexus), test only |
+| `scripts/evaluate_detector.py` | COCO mAP and simple counts on a split or a test set; `--class-agnostic` for SVIRO, `--save-predictions` for per-image analysis |
+| `scripts/train_detector.py --model small\|medium` | RF-DETR Small (default) or Medium |
+
+Result summary: adding the 300 SVIRO negatives (run F) kept LeftInCAR validation at 68.4 and raised the unseen-vehicle score from 51.3 to 53.5 while cutting its false alarms from 130 to 1. Adding 1,500 more renders (run G) or switching to Medium did not improve on F. F scored 63.6 on the frozen 155-image holdout, measured once. SVIRO is CC BY-NC-SA 4.0 (non-commercial).
