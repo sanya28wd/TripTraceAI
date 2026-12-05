@@ -1,0 +1,32 @@
+[
+  {
+    "pair_id": "DEMO-01-STRONG",
+    "category": "clear_match",
+    "trip_id": "SYN-TRIP-DEMO-01",
+    "claim": {"category": "bag", "itemType": "backpack", "colour": "black", "brand": "Example-Pine", "sizeHint": "medium", "seatAreaHint": "right_seat", "distinctiveMark": "orange_zipper_pull", "sensitive": false},
+    "evidence": {"category": "bag", "itemType": "backpack", "colour": "black", "brand": "Example-Pine", "sizeHint": "medium", "seatAreaHint": "right_seat", "distinctiveMark": "orange_zipper_pull", "sensitive": false, "tripId": "SYN-TRIP-DEMO-01"},
+    "expected_route": "CANDIDATE_MATCHED",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "DEMO-02-UNCERTAIN",
+    "category": "uncertain_claim",
+    "trip_id": "SYN-TRIP-DEMO-02",
+    "claim": {"category": "electronics_small", "itemType": "headphones", "colour": "unknown", "brand": null, "sizeHint": "small", "seatAreaHint": "unknown", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "electronics_small", "itemType": "headphones", "colour": "grey", "brand": "Example-Tone", "sizeHint": "small", "seatAreaHint": "floor", "distinctiveMark": "folding_headband", "sensitive": false, "tripId": "SYN-TRIP-DEMO-02"},
+    "expected_route": "NEEDS_CLARIFICATION",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "DEMO-03-SENSITIVE",
+    "category": "sensitive_item",
+    "trip_id": "SYN-TRIP-DEMO-03",
+    "claim": {"category": "passport_or_id", "itemType": "passport", "colour": "blue", "brand": "Example-Sleeve", "sizeHint": "small", "seatAreaHint": "seatback_pocket", "distinctiveMark": "clear_sleeve", "sensitive": false},
+    "evidence": {"category": "passport_or_id", "itemType": "passport", "colour": "blue", "brand": "Example-Sleeve", "sizeHint": "small", "seatAreaHint": "seatback_pocket", "distinctiveMark": "clear_sleeve", "sensitive": false, "tripId": "SYN-TRIP-DEMO-03"},
+    "expected_route": "MANUAL_REVIEW_REQUIRED",
+    "is_sensitive": true,
+    "has_conflict": false
+  }
+]

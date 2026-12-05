@@ -75,4 +75,5 @@ Run from the repository root with Node.js 22.18 or newer.
 ```sh
 node eval/run_eval.ts
 node eval/run_eval.ts --sweep
+node eval/check_demo.ts
 ```
