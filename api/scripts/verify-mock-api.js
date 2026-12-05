@@ -97,6 +97,11 @@ const verify = async () => {
     const { response: localBrowser } = await request(baseUrl, "/health", { headers: { Origin: baseUrl } });
     const { response: otherOrigin } = await request(baseUrl, "/health", { headers: { Origin: "https://example.invalid" } });
     if (!localBrowser.ok || otherOrigin.status !== 403) throw new Error("Local browser origin guard failed.");
+    const { response: oversizedJson } = await request(baseUrl, "/v1/cases", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tripId: "x".repeat(16 * 1024), sourceType: "passenger_claim" }),
+    });
+    if (oversizedJson.status !== 413) throw new Error("JSON body size guard failed.");
     const { response: session, payload: sessionPayload } = await request(baseUrl, "/v1/mock/driver/session");
     if (!session.ok || sessionPayload.driver.driverId !== "DRIVER-MOCK-001" || sessionPayload.vehicle.vehicleId !== "VEHICLE-MOCK-204") throw new Error("Driver session failed.");
     const { payload: emptyInbox } = await request(baseUrl, "/v1/mock/driver/alerts");
