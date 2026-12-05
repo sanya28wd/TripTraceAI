@@ -330,3 +330,26 @@ follow [the evidence contract](phase-4-evidence-contract.md).
 
 Raw scores and bounding boxes are not returned. The only image URL is the redacted
 crop of an alerted item.
+
+## Ride demo
+
+Needs `TRIPTRACE_MODEL_DETECTION=1`; otherwise every `/v1/rides` endpoint returns
+`503 ride_demo_unavailable`. The flow and routing rules are described in [ride-demo.md](ride-demo.md).
+
+- `POST /v1/rides`: `201` with `{ tripId, createdAt, driverId, vehicleId }`.
+- `POST /v1/rides/{tripId}/photos/before`, then `.../photos/after`: a raw JPEG or PNG body
+  of up to 5 MB. Returns `201` with the ride view, plus `openedCaseId`, which is set when the
+  after photo showed a left-behind item. Errors:
+  - `409 before_photo_missing` or `409 photo_already_taken`
+  - `422` or `503 privacy_check_failed`
+  - `503 detection_unavailable`
+
+  In every error case nothing is stored, and the photo can be taken again.
+- `GET /v1/rides/{tripId}/photos/{before|after}`: the redacted photo.
+- `POST /v1/rides/claims` with `{ tripId, category, description }`. Returns
+  `{ tripId, caseId, outcome: "driver_alerted" | "manual_review", passengerMessage }`.
+  Errors: `409 ride_not_finished`, `409 claim_already_submitted`, `404 trip_not_found`.
+- `GET /v1/rides/{tripId}`: the ride view (operations only). It holds the photos, each with
+  its redaction region counts and detected items (`category`, `confidenceBand`,
+  `seatAreaHint`, `boundingBox`, `alreadyThere`), and the claim, case, audit timeline and
+  alert. Raw scores are not included.

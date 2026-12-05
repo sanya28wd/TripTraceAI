@@ -172,6 +172,14 @@ an alert. See the [API contract](docs/api-contract.md#opt-in-simulated-detection
 for fixture paths and replay behavior. Start Compose without the setting to use
 the scripted mock inbox.
 
+## Ride demo
+
+With the trained detector running, `http://localhost:8080/ride/` plays one taxi ride from start to finish:
+a before-ride cabin photo, the ride, an after-ride photo compared with the first one, the
+passenger's report by Trip ID, and then a driver alert with a redacted crop (or operations, for a
+sensitive item). Scenarios: small item, large item, no item, sensitive item, and a driver's own
+item that must not be reported. See [docs/ride-demo.md](docs/ride-demo.md).
+
 ## Trained detector
 
 The trained item detector (RF-DETR Small, run F) runs as the `detector` service in the

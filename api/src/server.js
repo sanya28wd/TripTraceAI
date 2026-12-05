@@ -19,6 +19,8 @@ const { getCaseEvidence, listEvidence } = require("./evidence-repo");
 
 const { createModelDetection, DetectorUnavailableError, simulateDetection, UnsupportedFixtureError } = require("./detection-provider");
 const { DetectionConflictError, saveDetectionUpload } = require("./detection-upload");
+const { detectItems } = require("./detector-client");
+const { createRideDemo, isRideClaim, maxDescriptionChars, RideNotFoundError, ridePhases, RideStepError } = require("./ride-demo");
 
 const Busboy = require("busboy");
 const port = Number(process.env.PORT ?? 8000);
@@ -524,7 +526,9 @@ const driverAlertView = (alert) => ({
 });
 
 /** @param {{db: import("node:sqlite").DatabaseSync, dataDir: string}} dependencies @returns {http.RequestListener} */
-const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeEvidence, parseClaimService = parseClaim }) => {
+const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeEvidence, parseClaimService = parseClaim, rideDemoEnabled = modelUploads, detectRideItems = detectItems }) => {
+  // The ride demo always uses the trained detector: the simulation has no before/after photos.
+  const rideDemo = createRideDemo({ db, dataDir, driverId: demoDriver.driverId, vehicleId: demoVehicle.vehicleId, detect: detectRideItems });
   const caseModels = createCaseModels({ db, dataDir, describeEvidenceService, parseClaimService });
   const describeLimiter = createRateLimiter({
     limit: Number(process.env.DESCRIBE_RATE_LIMIT ?? 5),
@@ -716,6 +720,54 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
       const record = getCaseEvidence(db, caseId);
       if (record === null) return sendJson(response, 404, { error: "evidence_not_found", message: "This case has no detection result yet." });
       return sendJson(response, 200, record);
+    }
+
+    if (requestUrl.pathname.startsWith("/v1/rides")) {
+      if (!rideDemoEnabled) return sendJson(response, 503, { error: "ride_demo_unavailable", message: "The ride demo needs the trained detector (TRIPTRACE_MODEL_DETECTION=1)." });
+      const rideNotFound = () => sendJson(response, 404, { error: "trip_not_found", message: "No trip exists for this ID." });
+      try {
+        if (request.method === "POST" && requestUrl.pathname === "/v1/rides") return sendJson(response, 201, rideDemo.startRide(new Date()));
+        if (request.method === "POST" && requestUrl.pathname === "/v1/rides/claims") {
+          /** @type {unknown} */ let body;
+          try { body = await readJsonBody(request); } catch (error) { return sendJson(response, 400, { error: "invalid_json", message: error instanceof Error ? error.message : "Invalid JSON." }); }
+          if (!isRideClaim(body)) return sendJson(response, 400, { error: "invalid_claim", message: `A Trip ID, an item category and a description of at most ${maxDescriptionChars} characters are required.` });
+          return sendJson(response, 200, rideDemo.submitClaim({ tripId: body.tripId.trim().toUpperCase(), category: body.category, description: body.description.trim() }, new Date()));
+        }
+        const rideMatch = requestUrl.pathname.match(/^\/v1\/rides\/([^/]+)$/);
+        if (request.method === "GET" && rideMatch) return sendJson(response, 200, rideDemo.getRide(decodeURIComponent(rideMatch[1])));
+        const photoMatch = requestUrl.pathname.match(/^\/v1\/rides\/([^/]+)\/photos\/([^/]+)$/);
+        if (photoMatch && ridePhases.includes(photoMatch[2])) {
+          const tripId = decodeURIComponent(photoMatch[1]);
+          const phase = /** @type {import("./ride-demo").RidePhase} */ (photoMatch[2]);
+          if (request.method === "GET") {
+            const photo = rideDemo.getPhoto(tripId, phase);
+            if (photo === null) return sendJson(response, 404, { error: "photo_not_found", message: "This photo has not been taken yet." });
+            const bytes = await fs.promises.readFile(getObjectPath(dataDir, photo.storageKey));
+            response.writeHead(200, { "Content-Type": photo.contentType, "Content-Length": bytes.byteLength, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" });
+            return response.end(bytes);
+          }
+          if (request.method === "POST") {
+            const contentType = (request.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+            if (!isImageContentType(contentType)) return sendJson(response, 415, { error: "unsupported_image_type", message: imageRejectedMessage });
+            /** @type {Buffer} */ let bytes;
+            try { bytes = await readBinaryBody(request, maxImageBytes); } catch (error) {
+              if (error instanceof PayloadTooLargeError) return sendJson(response, 413, { error: "image_too_large", message: imageRejectedMessage });
+              throw error;
+            }
+            if (bytes.byteLength === 0 || !bytesMatchContentType(bytes, contentType)) return sendJson(response, 415, { error: "unsupported_image_type", message: imageRejectedMessage });
+            return sendJson(response, 201, await rideDemo.takePhoto(tripId, phase, { bytes, contentType }, new Date()));
+          }
+        }
+      } catch (error) {
+        if (error instanceof RideNotFoundError) return rideNotFound();
+        if (error instanceof RideStepError) return sendJson(response, 409, { error: error.code, message: error.message });
+        if (error instanceof DetectorUnavailableError) return sendJson(response, 503, { error: "detection_unavailable", message: "Item detection is temporarily unavailable. No photo was saved. Try again." });
+        if (error instanceof PrivacyBlockedError) {
+          return sendJson(response, error.unavailable ? 503 : 422, { error: "privacy_check_failed", message: error.unavailable ? "Privacy redaction is unavailable, so the photo was not saved. Try again." : "This photo could not be safely redacted, so it was not saved. Retake it." });
+        }
+        throw error;
+      }
+      return sendJson(response, 404, { error: "not_found", message: "The requested endpoint does not exist." });
     }
 
     if (request.method === "GET" && requestUrl.pathname === "/v1/driver/demo-config") {

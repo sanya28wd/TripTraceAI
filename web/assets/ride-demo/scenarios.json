@@ -1,0 +1,65 @@
+{
+  "note": "The photos are synthetic renders of a cab, made before and after each ride. They show how the system works; they are not an accuracy test.",
+  "scenarios": [
+    {
+      "id": "large-item",
+      "title": "Backpack left on the seat",
+      "badge": "Large item",
+      "tone": "ok",
+      "icon": "package",
+      "summary": "A passenger forgets a backpack. The driver gets an alert with a photo of it.",
+      "story": "A passenger rides in the back with a backpack and gets out without it. Later they report it with the Trip ID from their receipt.",
+      "before": "/assets/ride-demo/backpack-before.jpg",
+      "after": "/assets/ride-demo/backpack-after.jpg",
+      "claim": { "category": "bag", "description": "I left my green backpack on the back seat." }
+    },
+    {
+      "id": "small-item",
+      "title": "Sunglasses left behind",
+      "badge": "Small item",
+      "tone": "ok",
+      "icon": "search",
+      "summary": "A small item is still found. The driver gets an alert with a close-up.",
+      "story": "A passenger takes off their sunglasses during the ride and leaves them on the seat. They report them after getting out.",
+      "before": "/assets/ride-demo/sunglasses-before.jpg",
+      "after": "/assets/ride-demo/sunglasses-after.jpg",
+      "claim": { "category": "clothing_accessory", "description": "My sunglasses, I think I left them on the back seat." }
+    },
+    {
+      "id": "sensitive-item",
+      "title": "Phone left behind",
+      "badge": "Sensitive item",
+      "tone": "warn",
+      "icon": "lock",
+      "summary": "Phones, wallets and IDs go to operations, not straight to the driver.",
+      "story": "A passenger leaves their phone on the back seat. A phone holds private data, so the system hands it to operations instead of the driver.",
+      "before": "/assets/ride-demo/phone-before.jpg",
+      "after": "/assets/ride-demo/phone-after.jpg",
+      "claim": { "category": "phone", "description": "I left my phone in the taxi, it has a silver back." }
+    },
+    {
+      "id": "driver-item",
+      "title": "Driver's bag already in the cab",
+      "badge": "Ignored item",
+      "tone": "info",
+      "icon": "car",
+      "summary": "A bag that was there before the ride is not blamed on the passenger.",
+      "story": "The driver keeps a red backpack in the back. It shows up in both photos, so the system knows it is not the passenger's. The passenger still asks about a bag.",
+      "before": "/assets/ride-demo/driver-bag-before.jpg",
+      "after": "/assets/ride-demo/driver-bag-after.jpg",
+      "claim": { "category": "bag", "description": "I think I left a bag in the taxi." }
+    },
+    {
+      "id": "no-item",
+      "title": "Nothing left behind",
+      "badge": "No item",
+      "tone": "info",
+      "icon": "search-x",
+      "summary": "The cab is empty after the ride. No case is opened until the passenger asks.",
+      "story": "The passenger takes everything with them. They still think they lost their keys and report them, so operations follows up.",
+      "before": "/assets/ride-demo/empty-before.jpg",
+      "after": "/assets/ride-demo/empty-after.jpg",
+      "claim": { "category": "keys", "description": "I can't find my house keys, maybe I dropped them in the taxi." }
+    }
+  ]
+}

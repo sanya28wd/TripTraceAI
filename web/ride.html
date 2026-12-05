@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#040605">
+    <title>Ride demo — TripTrace AI</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/components.css">
+    <link rel="stylesheet" href="/css/motion.css">
+    <link rel="stylesheet" href="/css/pages/ride.css">
+    <script src="/js/ui.js" defer></script>
+    <script src="/js/ride.js" defer></script>
+  </head>
+  <body class="ride-page" data-aurora="calm">
+    <header data-topbar data-active="ride"></header>
+
+    <main class="container ride-shell page-enter">
+      <section class="ride-head" aria-labelledby="ride-title">
+        <div>
+          <p class="eyebrow eyebrow--accent">Live demo · trained detector</p>
+          <h1 id="ride-title" class="page-title">One taxi ride, start to finish</h1>
+          <p class="muted">A cabin photo is taken before the ride and after it. Both are redacted before anything else sees them. The system compares the two, and the driver is only asked to check the car after the passenger reports a lost item.</p>
+        </div>
+        <button type="button" class="btn btn--sm" id="restart" hidden><i data-icon="refresh"></i><span>New ride</span></button>
+      </section>
+
+      <section class="scenarios" id="scenarios" aria-labelledby="scenario-title">
+        <h2 id="scenario-title" class="eyebrow">Choose a ride</h2>
+        <div class="scenario-grid" id="scenario-grid" role="list"></div>
+        <p class="hint" id="scenario-note"></p>
+      </section>
+
+      <ol class="stepper ride-steps" id="ride-steps" aria-label="Ride steps" hidden>
+        <li data-step="start"><span class="dot">1</span><span>Start ride</span></li>
+        <li data-step="before"><span class="dot">2</span><span>Before photo</span></li>
+        <li data-step="ride"><span class="dot">3</span><span>Ride</span></li>
+        <li data-step="after"><span class="dot">4</span><span>After photo</span></li>
+        <li data-step="report"><span class="dot">5</span><span>Passenger report</span></li>
+        <li data-step="driver"><span class="dot">6</span><span>Driver / operations</span></li>
+      </ol>
+
+      <div class="ride-grid" id="ride-grid" hidden>
+        <div class="ride-main">
+          <section class="stage glass" id="stage" aria-live="polite"></section>
+          <section class="photos glass" id="photos" aria-labelledby="photos-title" hidden>
+            <div class="photos-head">
+              <h2 id="photos-title" class="eyebrow">Cabin camera (redacted copies)</h2>
+              <div class="legend">
+                <span class="legend-item legend-new">Left behind</span>
+                <span class="legend-item legend-old">Already in the cab</span>
+              </div>
+            </div>
+            <div class="photo-pair">
+              <figure class="photo" id="photo-before"><figcaption>Before the ride</figcaption><div class="photo-frame"><span class="photo-empty">Not taken yet</span></div><p class="photo-facts"></p></figure>
+              <figure class="photo" id="photo-after"><figcaption>After the ride</figcaption><div class="photo-frame"><span class="photo-empty">Not taken yet</span></div><p class="photo-facts"></p></figure>
+            </div>
+          </section>
+        </div>
+
+        <aside class="ride-side">
+          <section class="trip-card glass" id="trip-card" aria-labelledby="trip-title">
+            <h2 id="trip-title" class="eyebrow">Trip</h2>
+            <dl class="trip-facts" id="trip-facts"></dl>
+          </section>
+          <section class="system glass" aria-labelledby="system-title">
+            <h2 id="system-title" class="eyebrow">What the system did</h2>
+            <ol class="timeline" id="system-log"></ol>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </body>
+</html>
