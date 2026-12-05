@@ -675,7 +675,7 @@ def main():
         fisheye = {"lens_mm": cd.fisheye_lens, "sensor_mm": cd.sensor_width, "fov": math.radians(fov)}
 
     # ---- lighting
-    night = rng.random() < 0.15
+    night = rng.random() < cfg.get("night_fraction", 0.15)
     hdris = [h for h in manifest["hdris"] if h["night"] == night] or manifest["hdris"]
     hdri = rng.choice(hdris)
     strength = rng.uniform(0.5, 1.5) if night else rng.uniform(0.4, 1.6)
@@ -814,6 +814,27 @@ def main():
                      "exposure": round(bpy.context.scene.view_settings.exposure, 2)},
         "cabin": cabin_info, "people": people_info, "clutter": clutter_info, "caption": caption, "objects": records,
     }
+    # ---- before/after pair (config "pair"): render the same cab, camera and light again with the
+    # left-behind items hidden, as the photo taken before the ride. With driver_item_fraction one
+    # item may stay in both photos: something already in the cab that must not be reported.
+    # Uses its own random streams, so configs without "pair" render exactly as before.
+    if cfg.get("pair"):
+        prng = random.Random(seed + 1)
+        kept_item = prng.choice(placed) if len(placed) >= 2 and prng.random() < cfg["pair"].get("driver_item_fraction", 0) else None
+        for p in placed:
+            if p is not kept_item:
+                p["obj"].blender_obj.hide_render = True
+        before = Image.fromarray(np.asarray(bproc.renderer.render()["colors"][0])[..., :3].astype(np.uint8))
+        if "blur_px" in effects:
+            before = before.filter(ImageFilter.GaussianBlur(effects["blur_px"]))
+        if "noise_sigma" in effects:
+            brng = np.random.default_rng(seed + 1)
+            arr = np.asarray(before).astype(np.float32)
+            arr += brng.normal(0, effects["noise_sigma"], arr.shape[:2] + (1,)) + brng.normal(0, effects["noise_sigma"] / 2, arr.shape)
+            before = Image.fromarray(np.clip(arr, 0, 255).astype(np.uint8))
+        before.save(out / "images" / f"{stem}_before.jpg", quality=effects["jpeg_quality"])
+        meta["pair"] = {"before_file": f"images/{stem}_before.jpg",
+                        "in_both": [] if kept_item is None else [int(kept_item["obj"].get_cp("category_id"))]}
     (out / "meta" / f"{stem}.json").write_text(json.dumps(meta, indent=1))
     print(f"rendered {stem}: mode={mode} objects={len(placed)} annotated={len(visible)} people={len(people)} clutter={len(clutter)}")
 
