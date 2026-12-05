@@ -6,11 +6,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends git curl libgli
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu \
+RUN pip install --no-cache-dir --upgrade pip==26.2 setuptools==84.1.0 \
+    && pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu \
     && pip install --no-cache-dir -r requirements.txt \
-    && pip install --no-cache-dir git+https://github.com/ultralytics/CLIP.git
+    && pip install --no-cache-dir git+https://github.com/ultralytics/CLIP.git@7ffa84b3bfa40c42ecc1c77147a855e69cb2dd40
 
-COPY redaction.py detectors.py app.py build_vocab.py ./
+COPY build_vocab.py detectors.py redaction.py ./
 
 # Models are fetched at build time so the running container needs no internet.
 RUN mkdir /models \
@@ -18,6 +19,8 @@ RUN mkdir /models \
        https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx \
     && python build_vocab.py /models/triptrace-vocab.pt \
     && rm -f yolov8s-worldv2.pt
+
+COPY app.py ./
 
 ENV YOLO_AUTOINSTALL=false
 RUN useradd --system --no-create-home privacy
