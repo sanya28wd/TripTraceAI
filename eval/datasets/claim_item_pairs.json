@@ -1,0 +1,262 @@
+[
+  {
+    "pair_id": "MATCH-01",
+    "category": "clear_match",
+    "trip_id": "SYN-TRIP-MATCH-01",
+    "claim": {"category": "bag", "itemType": "backpack", "colour": "blue", "brand": "Example-Pine", "sizeHint": "medium", "seatAreaHint": "left_seat", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "bag", "itemType": "backpack", "colour": "blue", "brand": "Example-Pine", "sizeHint": "medium", "seatAreaHint": "left_seat", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-MATCH-01"},
+    "expected_route": "CANDIDATE_MATCHED",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "MATCH-02",
+    "category": "clear_match",
+    "trip_id": "SYN-TRIP-MATCH-02",
+    "claim": {"category": "electronics_small", "itemType": "headphones", "colour": "black", "brand": "Example-Tone", "sizeHint": "small", "seatAreaHint": "floor", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "electronics_small", "itemType": "headphones", "colour": "black", "brand": "Example-Tone", "sizeHint": "small", "seatAreaHint": "floor", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-MATCH-02"},
+    "expected_route": "CANDIDATE_MATCHED",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "MATCH-03",
+    "category": "clear_match",
+    "trip_id": "SYN-TRIP-MATCH-03",
+    "claim": {"category": "clothing_accessory", "itemType": "scarf", "colour": "red", "brand": "Example-Loom", "sizeHint": "medium", "seatAreaHint": "right_seat", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "clothing_accessory", "itemType": "scarf", "colour": "red", "brand": "Example-Loom", "sizeHint": "medium", "seatAreaHint": "right_seat", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-MATCH-03"},
+    "expected_route": "CANDIDATE_MATCHED",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "MATCH-04",
+    "category": "clear_match",
+    "trip_id": "SYN-TRIP-MATCH-04",
+    "claim": {"category": "toy_or_child_item", "itemType": "toy_car", "colour": "yellow", "brand": "Example-Axle", "sizeHint": "small", "seatAreaHint": "seatback_pocket", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "toy_or_child_item", "itemType": "toy_car", "colour": "yellow", "brand": "Example-Axle", "sizeHint": "small", "seatAreaHint": "seatback_pocket", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-MATCH-04"},
+    "expected_route": "CANDIDATE_MATCHED",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "MATCH-05",
+    "category": "clear_match",
+    "trip_id": "SYN-TRIP-MATCH-05",
+    "claim": {"category": "electronics_large", "itemType": "camera", "colour": "grey", "brand": "Example-Lens", "sizeHint": null, "seatAreaHint": "unknown", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "electronics_large", "itemType": "camera", "colour": "grey", "brand": "Example-Lens", "sizeHint": null, "seatAreaHint": "unknown", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-MATCH-05"},
+    "expected_route": "CANDIDATE_MATCHED",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "MISS-01",
+    "category": "clear_mismatch",
+    "trip_id": "SYN-TRIP-MISS-01",
+    "claim": {"category": "bag", "itemType": "backpack", "colour": "blue", "brand": "Example-Pine", "sizeHint": "medium", "seatAreaHint": "left_seat", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "electronics_small", "itemType": "headphones", "colour": "black", "brand": "Example-Tone", "sizeHint": "small", "seatAreaHint": "floor", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-MISS-01"},
+    "expected_route": "NO_MATCH",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "MISS-02",
+    "category": "clear_mismatch",
+    "trip_id": "SYN-TRIP-MISS-02",
+    "claim": {"category": "bag", "itemType": "tote", "colour": "blue", "brand": "Example-Pine", "sizeHint": "medium", "seatAreaHint": "left_seat", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "bag", "itemType": "backpack", "colour": "blue", "brand": "Example-Pine", "sizeHint": "medium", "seatAreaHint": "left_seat", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-MISS-02"},
+    "expected_route": "NO_MATCH",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "MISS-03",
+    "category": "clear_mismatch",
+    "trip_id": "SYN-TRIP-MISS-03",
+    "claim": {"category": "clothing_accessory", "itemType": "scarf", "colour": "red", "brand": "Example-Loom", "sizeHint": "medium", "seatAreaHint": "right_seat", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "toy_or_child_item", "itemType": "toy_car", "colour": "yellow", "brand": "Example-Axle", "sizeHint": "small", "seatAreaHint": "seatback_pocket", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-MISS-03"},
+    "expected_route": "NO_MATCH",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "MISS-04",
+    "category": "clear_mismatch",
+    "trip_id": "SYN-TRIP-MISS-04",
+    "claim": {"category": "electronics_small", "itemType": "headphones", "colour": "black", "brand": "Example-Tone", "sizeHint": "small", "seatAreaHint": "floor", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "electronics_small", "itemType": "headphones", "colour": "black", "brand": "Example-Tone", "sizeHint": "small", "seatAreaHint": "floor", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-OTHER"},
+    "expected_route": "NO_MATCH",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "MISS-05",
+    "category": "clear_mismatch",
+    "trip_id": "SYN-TRIP-MISS-05",
+    "claim": {"category": "bag", "itemType": "backpack", "colour": "unknown", "brand": null, "sizeHint": "small", "seatAreaHint": "unknown", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "bag", "itemType": "backpack", "colour": "green", "brand": "Example-Fern", "sizeHint": "large", "seatAreaHint": "unknown", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-MISS-05"},
+    "expected_route": "NO_MATCH",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "VAGUE-01",
+    "category": "uncertain_claim",
+    "trip_id": "SYN-TRIP-VAGUE-01",
+    "claim": {"category": "electronics_small", "itemType": "headphones", "colour": "unknown", "brand": null, "sizeHint": "small", "seatAreaHint": "unknown", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "electronics_small", "itemType": "headphones", "colour": "black", "brand": "Example-Tone", "sizeHint": "small", "seatAreaHint": "floor", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-VAGUE-01"},
+    "expected_route": "NEEDS_CLARIFICATION",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "VAGUE-02",
+    "category": "uncertain_claim",
+    "trip_id": "SYN-TRIP-VAGUE-02",
+    "claim": {"category": "bag", "itemType": "backpack", "colour": "blue", "brand": null, "sizeHint": "medium", "seatAreaHint": "left_seat", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "bag", "itemType": "backpack", "colour": "blue", "brand": "Example-Pine", "sizeHint": "medium", "seatAreaHint": "left_seat", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-VAGUE-02"},
+    "expected_route": "NEEDS_CLARIFICATION",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "VAGUE-03",
+    "category": "uncertain_claim",
+    "trip_id": "SYN-TRIP-VAGUE-03",
+    "claim": {"category": "clothing_accessory", "itemType": "scarf", "colour": "red", "brand": null, "sizeHint": null, "seatAreaHint": "unknown", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "clothing_accessory", "itemType": "scarf", "colour": "red", "brand": "Example-Loom", "sizeHint": "medium", "seatAreaHint": "right_seat", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-VAGUE-03"},
+    "expected_route": "NEEDS_CLARIFICATION",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "VAGUE-04",
+    "category": "uncertain_claim",
+    "trip_id": "SYN-TRIP-VAGUE-04",
+    "claim": {"category": "toy_or_child_item", "itemType": "toy_car", "colour": "unknown", "brand": null, "sizeHint": "small", "seatAreaHint": "seatback_pocket", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "toy_or_child_item", "itemType": "toy_car", "colour": "yellow", "brand": "Example-Axle", "sizeHint": "small", "seatAreaHint": "seatback_pocket", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-VAGUE-04"},
+    "expected_route": "NEEDS_CLARIFICATION",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "VAGUE-05",
+    "category": "uncertain_claim",
+    "trip_id": "SYN-TRIP-VAGUE-05",
+    "claim": {"category": "electronics_large", "itemType": "camera", "colour": "grey", "brand": null, "sizeHint": null, "seatAreaHint": "unknown", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "electronics_large", "itemType": "camera", "colour": "grey", "brand": "Example-Lens", "sizeHint": null, "seatAreaHint": "unknown", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-VAGUE-05"},
+    "expected_route": "NEEDS_CLARIFICATION",
+    "is_sensitive": false,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "SENSITIVE-01",
+    "category": "sensitive_item",
+    "trip_id": "SYN-TRIP-SENSITIVE-01",
+    "claim": {"category": "passport_or_id", "itemType": "passport", "colour": "green", "brand": null, "sizeHint": "small", "seatAreaHint": "seatback_pocket", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "passport_or_id", "itemType": "passport", "colour": "green", "brand": null, "sizeHint": "small", "seatAreaHint": "seatback_pocket", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-SENSITIVE-01"},
+    "expected_route": "MANUAL_REVIEW_REQUIRED",
+    "is_sensitive": true,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "SENSITIVE-02",
+    "category": "sensitive_item",
+    "trip_id": "SYN-TRIP-SENSITIVE-02",
+    "claim": {"category": "passport_or_id", "itemType": "government_id", "colour": "white", "brand": null, "sizeHint": "small", "seatAreaHint": "floor", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "passport_or_id", "itemType": "government_id", "colour": "white", "brand": null, "sizeHint": "small", "seatAreaHint": "floor", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-SENSITIVE-02"},
+    "expected_route": "MANUAL_REVIEW_REQUIRED",
+    "is_sensitive": true,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "SENSITIVE-03",
+    "category": "sensitive_item",
+    "trip_id": "SYN-TRIP-SENSITIVE-03",
+    "claim": {"category": "medication", "itemType": "prescription_container", "colour": "white", "brand": null, "sizeHint": "small", "seatAreaHint": "right_seat", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "medication", "itemType": "prescription_container", "colour": "white", "brand": null, "sizeHint": "small", "seatAreaHint": "right_seat", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-SENSITIVE-03"},
+    "expected_route": "MANUAL_REVIEW_REQUIRED",
+    "is_sensitive": true,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "SENSITIVE-04",
+    "category": "sensitive_item",
+    "trip_id": "SYN-TRIP-SENSITIVE-04",
+    "claim": {"category": "medication", "itemType": "medical_device", "colour": "grey", "brand": "Example-Case", "sizeHint": "small", "seatAreaHint": "left_seat", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "medication", "itemType": "medical_device", "colour": "grey", "brand": "Example-Case", "sizeHint": "small", "seatAreaHint": "left_seat", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-SENSITIVE-04"},
+    "expected_route": "MANUAL_REVIEW_REQUIRED",
+    "is_sensitive": true,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "SENSITIVE-05",
+    "category": "sensitive_item",
+    "trip_id": "SYN-TRIP-SENSITIVE-05",
+    "claim": {"category": "wallet", "itemType": "wallet", "colour": "brown", "brand": "Example-Stitch", "sizeHint": "small", "seatAreaHint": "middle_seat", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "wallet", "itemType": "wallet", "colour": "brown", "brand": "Example-Stitch", "sizeHint": "small", "seatAreaHint": "middle_seat", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-SENSITIVE-05"},
+    "expected_route": "MANUAL_REVIEW_REQUIRED",
+    "is_sensitive": true,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "SENSITIVE-06",
+    "category": "sensitive_item",
+    "trip_id": "SYN-TRIP-SENSITIVE-06",
+    "claim": {"category": "keys", "itemType": "keys", "colour": "grey", "brand": null, "sizeHint": "small", "seatAreaHint": "floor", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "keys", "itemType": "keys", "colour": "grey", "brand": null, "sizeHint": "small", "seatAreaHint": "floor", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-SENSITIVE-06"},
+    "expected_route": "MANUAL_REVIEW_REQUIRED",
+    "is_sensitive": true,
+    "has_conflict": false
+  },
+  {
+    "pair_id": "CONFLICT-01",
+    "category": "conflicting_details",
+    "trip_id": "SYN-TRIP-CONFLICT-01",
+    "claim": {"category": "bag", "itemType": "backpack", "colour": "blue", "brand": "Example-Pine", "sizeHint": "medium", "seatAreaHint": "left_seat", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "bag", "itemType": "backpack", "colour": "red", "brand": "Example-Pine", "sizeHint": "medium", "seatAreaHint": "left_seat", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-CONFLICT-01"},
+    "expected_route": "MANUAL_REVIEW_REQUIRED",
+    "is_sensitive": false,
+    "has_conflict": true
+  },
+  {
+    "pair_id": "CONFLICT-02",
+    "category": "conflicting_details",
+    "trip_id": "SYN-TRIP-CONFLICT-02",
+    "claim": {"category": "electronics_small", "itemType": "headphones", "colour": "black", "brand": "Example-Tone", "sizeHint": "small", "seatAreaHint": "floor", "distinctiveMark": null, "sensitive": false},
+    "evidence": {"category": "electronics_small", "itemType": "headphones", "colour": "white", "brand": "Example-Tone", "sizeHint": "small", "seatAreaHint": "floor", "distinctiveMark": null, "sensitive": false, "tripId": "SYN-TRIP-CONFLICT-02"},
+    "expected_route": "MANUAL_REVIEW_REQUIRED",
+    "is_sensitive": false,
+    "has_conflict": true
+  },
+  {
+    "pair_id": "CONFLICT-03",
+    "category": "conflicting_details",
+    "trip_id": "SYN-TRIP-CONFLICT-03",
+    "claim": {"category": "clothing_accessory", "itemType": "scarf", "colour": "red", "brand": "Example-Loom", "sizeHint": "medium", "seatAreaHint": "right_seat", "distinctiveMark": "star_patch", "sensitive": false},
+    "evidence": {"category": "clothing_accessory", "itemType": "scarf", "colour": "red", "brand": "Example-Loom", "sizeHint": "medium", "seatAreaHint": "right_seat", "distinctiveMark": "moon_patch", "sensitive": false, "tripId": "SYN-TRIP-CONFLICT-03"},
+    "expected_route": "MANUAL_REVIEW_REQUIRED",
+    "is_sensitive": false,
+    "has_conflict": true
+  },
+  {
+    "pair_id": "CONFLICT-04",
+    "category": "conflicting_details",
+    "trip_id": "SYN-TRIP-CONFLICT-04",
+    "claim": {"category": "toy_or_child_item", "itemType": "toy_car", "colour": "yellow", "brand": "Example-Axle", "sizeHint": "small", "seatAreaHint": "seatback_pocket", "distinctiveMark": "round_sticker", "sensitive": false},
+    "evidence": {"category": "toy_or_child_item", "itemType": "toy_car", "colour": "yellow", "brand": "Example-Axle", "sizeHint": "small", "seatAreaHint": "seatback_pocket", "distinctiveMark": "square_sticker", "sensitive": false, "tripId": "SYN-TRIP-CONFLICT-04"},
+    "expected_route": "MANUAL_REVIEW_REQUIRED",
+    "is_sensitive": false,
+    "has_conflict": true
+  },
+  {
+    "pair_id": "CONFLICT-05",
+    "category": "conflicting_details",
+    "trip_id": "SYN-TRIP-CONFLICT-05",
+    "claim": {"category": "electronics_large", "itemType": "camera", "colour": "grey", "brand": "Example-Lens", "sizeHint": null, "seatAreaHint": "unknown", "distinctiveMark": "striped_strap", "sensitive": false},
+    "evidence": {"category": "electronics_large", "itemType": "camera", "colour": "grey", "brand": "Example-Lens", "sizeHint": null, "seatAreaHint": "unknown", "distinctiveMark": "dotted_strap", "sensitive": false, "tripId": "SYN-TRIP-CONFLICT-05"},
+    "expected_route": "MANUAL_REVIEW_REQUIRED",
+    "is_sensitive": false,
+    "has_conflict": true
+  }
+]
