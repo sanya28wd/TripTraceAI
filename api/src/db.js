@@ -80,6 +80,32 @@ CREATE TABLE IF NOT EXISTS driver_alerts (
   item_json   TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS driver_alerts_by_driver ON driver_alerts(driver_id, created_at);
+
+-- Ride demo (api/src/ride-demo.js): the redacted cabin photos before and after one trip, with
+-- what the detector saw in each. case_id is set when the after photo opened a detection case.
+CREATE TABLE IF NOT EXISTS ride_photos (
+  trip_id                TEXT NOT NULL REFERENCES trips(trip_id),
+  phase                  TEXT NOT NULL CHECK (phase IN ('before', 'after')),
+  storage_key            TEXT NOT NULL UNIQUE,
+  content_type           TEXT NOT NULL,
+  size_bytes             INTEGER NOT NULL,
+  sha256                 TEXT NOT NULL,
+  taken_at               TEXT NOT NULL,
+  redaction_report_json  TEXT,
+  detection_json         TEXT NOT NULL,
+  case_id                TEXT REFERENCES cases(case_id),
+  crops_json             TEXT NOT NULL DEFAULT '[]',
+  PRIMARY KEY (trip_id, phase)
+);
+
+-- One passenger report per ride-demo trip.
+CREATE TABLE IF NOT EXISTS ride_claims (
+  trip_id       TEXT PRIMARY KEY REFERENCES trips(trip_id),
+  case_id       TEXT NOT NULL REFERENCES cases(case_id),
+  category      TEXT NOT NULL,
+  description   TEXT NOT NULL,
+  submitted_at  TEXT NOT NULL
+);
 `;
 
 /**

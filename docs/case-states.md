@@ -43,6 +43,7 @@ stateDiagram-v2
 | `secured` | `manual_review` | Sensitive claim attaches | system | `manual_review_requested` with note | `sensitive_item` |
 | `claim_submitted` | `clarification_needed` | Comparison needs more detail | system or operations | `clarification_requested` | — |
 | `claim_submitted` | `manual_review` | No detected case exists | system | `manual_review_requested` with note | `claim_without_detection` |
+| `detected` | `manual_review` | Ride demo: the passenger's report does not match any left-behind item (docs/ride-demo.md) | system | `manual_review_requested` with note | `claim_does_not_match_detection` |
 | `claim_submitted` | `matched` | Candidate match accepted | system or operations | `candidate_matched` | — |
 | `clarification_needed` | `claim_submitted` | Passenger supplies clarification | passenger | `clarification_submitted` | — |
 | `clarification_needed` | `matched` | Clarification resolves comparison | system or operations | `candidate_matched` | — |
