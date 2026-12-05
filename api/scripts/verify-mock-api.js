@@ -94,6 +94,10 @@ const verify = async () => {
   try {
     const { response: health, payload: healthPayload } = await request(baseUrl, "/health");
     if (!health.ok || healthPayload.status !== "ok") throw new Error("Health check failed.");
+    if (health.headers.get("cache-control") !== "no-store"
+      || health.headers.get("cross-origin-resource-policy") !== "same-origin") {
+      throw new Error("Private API response headers are missing.");
+    }
     const { response: localBrowser } = await request(baseUrl, "/health", { headers: { Origin: baseUrl } });
     const { response: otherOrigin } = await request(baseUrl, "/health", { headers: { Origin: "https://example.invalid" } });
     if (!localBrowser.ok || otherOrigin.status !== 403) throw new Error("Local browser origin guard failed.");

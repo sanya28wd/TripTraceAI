@@ -83,7 +83,12 @@ const loadMockCases = () => {
 
 /** @param {http.ServerResponse} response @param {number} statusCode @param {unknown} payload */
 const sendJson = (response, statusCode, payload) => {
-  response.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
+  response.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "X-Content-Type-Options": "nosniff",
+  });
   response.end(JSON.stringify(payload));
 };
 
@@ -561,6 +566,7 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
         // Never let a browser guess a different type, and never cache case evidence in shared caches.
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store",
+        "Cross-Origin-Resource-Policy": "same-origin",
       });
       return response.end(bytes);
     }
