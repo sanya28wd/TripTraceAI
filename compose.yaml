@@ -21,6 +21,7 @@ services:
     environment:
       - HOST=0.0.0.0
       - TRIPTRACE_SIMULATED_DETECTION=${TRIPTRACE_SIMULATED_DETECTION:-0}
+      - TRIPTRACE_PERSISTENT_INBOX=1
       - DATA_DIR=/app/storage
       - REDACTION_URL=http://privacy:8100
       - LLM_PROVIDER=${LLM_PROVIDER:-ollama}
