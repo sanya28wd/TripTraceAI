@@ -111,7 +111,7 @@ const verifySchema = (dataDir) => {
   const db = openDatabase(dataDir);
   try {
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all().map((row) => row.name);
-    assert.deepEqual(tables, ["audit_events", "cases", "detection_results", "driver_alerts", "images", "trips"]);
+    assert.deepEqual(tables, ["audit_events", "cases", "detection_crops", "detection_results", "driver_alerts", "images", "trips"]);
     assert.equal(db.prepare("PRAGMA foreign_keys").get().foreign_keys, 1, "Foreign keys must be enforced.");
     db.prepare("INSERT INTO trips (trip_id, created_at) VALUES (?, ?)").run("TRIP-20260101-AAAA", "2026-01-01T00:00:00.000Z");
     assert.throws(() => db.prepare("INSERT INTO trips (trip_id, created_at) VALUES (?, ?)").run("TRIP-20260101-AAAA", "2026-01-01T00:00:00.000Z"), /UNIQUE constraint failed/);
@@ -126,7 +126,7 @@ const verifySchema = (dataDir) => {
   } finally {
     reopened.close();
   }
-  console.log("ok - schema has 6 tables, enforces keys and source types, and reopens without data loss");
+  console.log("ok - schema has 7 tables, enforces keys and source types, and reopens without data loss");
 };
 
 /** @param {string} dataDir */

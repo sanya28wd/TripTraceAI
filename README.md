@@ -8,6 +8,7 @@ Use synthetic or consented images during development. The redaction service can 
 
 - `web/` — passenger and driver demo interfaces, mock image assets, and Nginx configuration.
 - `api/` — Node.js HTTP API, SQLite repositories, image object storage, mock data, and API verification scripts.
+- `detector-service/` — trained RF-DETR item detector (FastAPI), its model card and tests.
 - `privacy-service/` — FastAPI redaction gateway, YuNet face detector, YOLO-World object detector, redaction policy, and Python tests.
 - `docs/` — API contract, case schema and state transitions, handoff notes, and demo guidance.
 - `data/` — dataset documentation, labels, and development/held-out data directories.
@@ -170,6 +171,27 @@ the case image endpoint. The black-bag fixture creates an alert at
 an alert. See the [API contract](docs/api-contract.md#opt-in-simulated-detection)
 for fixture paths and replay behavior. Start Compose without the setting to use
 the scripted mock inbox.
+
+## Trained detector
+
+The trained item detector (RF-DETR Small, run F) runs as the `detector` service in the
+`model` Compose profile. Put its checkpoint at `detector-service/models/triptrace-detector.pth`
+(see [the detector README](detector-service/README.md)), then start:
+
+```sh
+TRIPTRACE_MODEL_DETECTION=1 docker compose --profile model up --build -d
+```
+
+Detection-case uploads then use the model instead of the two fixtures: a high-confidence,
+non-sensitive item alerts the driver with a redacted crop; a sensitive or less confident
+item goes to manual review; no item closes the case. The Results screen at
+`http://localhost:8080/results/` shows these live. See the
+[API contract](docs/api-contract.md#opt-in-model-detection). Detector tests:
+
+```sh
+cd detector-service && python -m pytest tests
+PYTHON=python3 node --test api/test/model-detection.test.js
+```
 
 ## Project contracts
 

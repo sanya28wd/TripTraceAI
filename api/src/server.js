@@ -7,7 +7,7 @@ const { randomUUID } = require("node:crypto");
 const { openDatabase } = require("./db");
 const { createTrip, getTrip } = require("./trips-repo");
 const { caseSourceTypes, createCase, getCase, getCaseTimeline, isCaseSourceType, TripNotFoundError } = require("./cases-repo");
-const { bytesMatchContentType, CaseNotFoundError, getServableImage, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, saveCaseImage } = require("./images-repo");
+const { bytesMatchContentType, CaseNotFoundError, getServableCrop, getServableImage, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, saveCaseImage } = require("./images-repo");
 const { getObjectPath } = require("./object-store");
 const { describeEvidence } = require("./evidence-describer");
 const { maxClaimChars, parseClaim } = require("./claim-parser");
@@ -15,14 +15,19 @@ const { createCaseModels } = require("./case-models");
 const { createRateLimiter } = require("./rate-limiter");
 const { driverActions, driverTransitions, outcomeMessages } = require("./driver-actions");
 const { createDriverInbox } = require("./driver-alerts-repo");
+const { getCaseEvidence, listEvidence } = require("./evidence-repo");
 
-const { simulateDetection, UnsupportedFixtureError } = require("./detection-provider");
+const { createModelDetection, DetectorUnavailableError, simulateDetection, UnsupportedFixtureError } = require("./detection-provider");
 const { DetectionConflictError, saveDetectionUpload } = require("./detection-upload");
 
 const Busboy = require("busboy");
 const port = Number(process.env.PORT ?? 8000);
 const host = process.env.HOST ?? "0.0.0.0";
-const simulateUploads = process.env.TRIPTRACE_SIMULATED_DETECTION === "1";
+// Detection on detection-case uploads: the trained detector (TRIPTRACE_MODEL_DETECTION=1) or the
+// two-fixture simulation (TRIPTRACE_SIMULATED_DETECTION=1). The model wins if both are set.
+const modelUploads = process.env.TRIPTRACE_MODEL_DETECTION === "1";
+const simulateUploads = modelUploads || process.env.TRIPTRACE_SIMULATED_DETECTION === "1";
+const detectionProvider = modelUploads ? createModelDetection() : simulateDetection;
 const mockCasesPath = path.join(__dirname, "..", "mock-data", "cases.json");
 const dataDir = process.env.DATA_DIR ?? path.join(__dirname, "..", "storage");
 
@@ -618,13 +623,16 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
         const now = new Date();
         const image = simulateUploads && getCase(db, caseId)?.sourceType === "detection"
           ? await saveDetectionUpload({
-            db, dataDir, provider: simulateDetection, driverId: demoDriver.driverId, vehicleId: demoVehicle.vehicleId, resolveApprovedCrop: resolveSimulatedCrop,
+            db, dataDir, provider: detectionProvider, driverId: demoDriver.driverId, vehicleId: demoVehicle.vehicleId, resolveApprovedCrop: resolveSimulatedCrop,
           }, upload, now)
           : await saveCaseImage(db, dataDir, upload, now);
         return sendJson(response, 201, image);
       } catch (error) {
         if (error instanceof CaseNotFoundError) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
         if (error instanceof UnsupportedFixtureError) return sendJson(response, 422, { error: "unsupported_demo_fixture", message: error.message });
+        if (error instanceof DetectorUnavailableError) {
+          return sendJson(response, 503, { error: "detection_unavailable", message: "Item detection is temporarily unavailable. No image was saved. Try the upload again." });
+        }
         if (error instanceof DetectionConflictError) return sendJson(response, 409, { error: "detection_conflict", message: error.message });
         if (error instanceof PrivacyBlockedError) {
           const message = simulateUploads && error.unavailable && getCase(db, caseId)?.status === "detected"
@@ -674,7 +682,8 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
     }
     const imageMatch = requestUrl.pathname.match(/^\/v1\/images\/([^/]+)$/);
     if (request.method === "GET" && imageMatch) {
-      const image = getServableImage(db, decodeURIComponent(imageMatch[1]));
+      const id = decodeURIComponent(imageMatch[1]);
+      const image = id.startsWith("CROP-") ? getServableCrop(db, id) : getServableImage(db, id);
       if (image === null) return sendJson(response, 404, { error: "image_not_found", message: "No image exists for this ID." });
       const bytes = await fs.promises.readFile(getObjectPath(dataDir, image.storageKey));
       response.writeHead(200, {
@@ -692,6 +701,21 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
       if (storedCase === null) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
       // Images are included so the case-history screen needs one request, not two.
       return sendJson(response, 200, { ...storedCase, images: listCaseImages(db, storedCase.caseId) });
+    }
+
+    // Evidence records for the Results screen (docs/phase-4-evidence-contract.md). Operations
+    // views, like the timeline: passenger screens must not use them.
+    if (request.method === "GET" && requestUrl.pathname === "/v1/evidence") {
+      const limit = Math.min(Math.max(Number(requestUrl.searchParams.get("limit")) || 50, 1), 200);
+      return sendJson(response, 200, { records: listEvidence(db, limit) });
+    }
+    const evidenceMatch = requestUrl.pathname.match(/^\/v1\/cases\/([^/]+)\/evidence$/);
+    if (request.method === "GET" && evidenceMatch) {
+      const caseId = decodeURIComponent(evidenceMatch[1]);
+      if (getCase(db, caseId) === null) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
+      const record = getCaseEvidence(db, caseId);
+      if (record === null) return sendJson(response, 404, { error: "evidence_not_found", message: "This case has no detection result yet." });
+      return sendJson(response, 200, record);
     }
 
     if (request.method === "GET" && requestUrl.pathname === "/v1/driver/demo-config") {
