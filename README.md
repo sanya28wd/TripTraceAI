@@ -59,7 +59,7 @@ The `api-data` Docker volume stores SQLite data and image objects. Removing the 
 
 Claim parsing and redacted-image description use local Ollama by default. Start Ollama on the host, pull `qwen3-vl:8b-instruct`, and make the local endpoint accessible to Docker Desktop at `host.docker.internal:11434`. Use `LLM_BASE_URL` and `LLM_MODEL` to configure Ollama.
 
-To use OpenAI, export `LLM_PROVIDER=openai` and `OPENAI_API_KEY` before starting Compose. Set `OPENAI_MODEL` to override `gpt-4.1-mini` with a model that supports structured outputs and image input. In OpenAI mode, claim text and redacted images are sent to OpenAI, with SDK tracing and response storage disabled. Keep credentials out of the repository.
+To use OpenAI for claim parsing and Ollama for image descriptions, copy `.env.example` to `.env` and add your API key to `OPENAI_API_KEY` before starting Compose. Docker Compose reads the root `.env` automatically; the file is ignored by Git. `CLAIM_LLM_PROVIDER` and `EVIDENCE_LLM_PROVIDER` independently select `openai` or `ollama`. If either is unset, it uses `LLM_PROVIDER`, which defaults to `ollama`. Set `OPENAI_MODEL` to override `gpt-4.1-mini`; a model used for image descriptions must support structured outputs and image input. Requests routed to OpenAI send claim text or redacted images as applicable, with SDK tracing and response storage disabled. Keep credentials out of the repository.
 
 On the conversation page, choose **Create a demo trip** or enter an existing persistent Trip ID. Send a synthetic description in English or Arabic. If TripTrace asks for a detail, send one reply to add it to the same case. Keep the case reference if the conversation says a person needs to review the report.
 

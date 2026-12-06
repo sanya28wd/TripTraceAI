@@ -1,6 +1,6 @@
 "use strict";
 
-const { callStructured } = require("./llm-client");
+const { callClaimModel } = require("./llm-client");
 const { buildInputSchema, claimFieldNames, validateStrict } = require("./structured-schemas");
 const { categoryGuide, resolveLanguage, resolveSensitive, routingHint } = require("./vocabulary");
 
@@ -50,7 +50,7 @@ const neutralise = (text) => text.replace(/<\/?\s*passenger_text\s*>/gi, "");
  * @param {CallStructured} [call] injectable for tests
  * @returns {Promise<{status: "ok", claim: ParsedClaim, routingHint: string, promptVersion: string, model: string} | {status: "failed", reason: string}>}
  */
-const parseClaim = async (description, call = callStructured) => {
+const parseClaim = async (description, call = callClaimModel) => {
   const text = typeof description === "string" ? description.trim() : "";
   if (text.length === 0) return failed("empty_claim");
   if (text.length > maxClaimChars) return failed("claim_too_long");

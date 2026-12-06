@@ -7,9 +7,8 @@ const { callOllama } = require("./ollama-llm-client");
 /** @typedef {{status: "ok", data: unknown, model: string} | {status: "failed", reason: string}} StructuredResult */
 /** @typedef {(request: StructuredRequest) => Promise<StructuredResult>} CallStructured */
 
-/** @type {CallStructured} */
-const callStructured = async (request) => {
-  const provider = process.env.LLM_PROVIDER || "ollama";
+/** @param {string} provider @param {StructuredRequest} request @returns {Promise<StructuredResult>} */
+const callProvider = async (provider, request) => {
   switch (provider) {
     case "ollama": return callOllama(request);
     // Keep the optional OpenAI SDK out of the server's startup path when Ollama is selected.
@@ -18,4 +17,10 @@ const callStructured = async (request) => {
   }
 };
 
-module.exports = { callStructured };
+/** @type {CallStructured} */
+const callClaimModel = (request) => callProvider(process.env.CLAIM_LLM_PROVIDER || process.env.LLM_PROVIDER || "ollama", request);
+
+/** @type {CallStructured} */
+const callEvidenceModel = (request) => callProvider(process.env.EVIDENCE_LLM_PROVIDER || process.env.LLM_PROVIDER || "ollama", request);
+
+module.exports = { callClaimModel, callEvidenceModel };
