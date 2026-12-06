@@ -1,0 +1,14 @@
+/* Claim chat: pick a ride-demo scenario, then prove the found item is yours. */
+
+.claim-scenarios { display: grid; gap: var(--space-3); }
+.claim-scenarios .scenario { text-align: start; width: 100%; }
+.claim-scenarios .scenario-body .muted { color: var(--text-2); }
+
+.presenter-view { border: 1px dashed var(--line-strong); border-radius: var(--radius); padding: var(--space-3) var(--space-4); }
+.presenter-view summary { cursor: pointer; font-size: var(--text-sm); color: var(--text-2); }
+.presenter-view[open] summary { margin-bottom: var(--space-2); }
+.presenter-view img { display: block; width: 100%; border-radius: var(--radius); margin-top: var(--space-2); }
+
+.pickup-code { font-size: var(--text-xl); letter-spacing: 0.2em; }
+#restart { justify-self: start; }
+.conversation .assistant-turn.is-typing p { color: var(--text-3); }
