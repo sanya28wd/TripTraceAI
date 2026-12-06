@@ -20,6 +20,7 @@ const { getCaseEvidence, listEvidence } = require("./evidence-repo");
 const { createModelDetection, DetectorUnavailableError, simulateDetection, UnsupportedFixtureError } = require("./detection-provider");
 const { DetectionConflictError, saveDetectionUpload } = require("./detection-upload");
 const { detectItems } = require("./detector-client");
+const { ChatError, createOwnershipChat } = require("./ownership-chat");
 const { createRideDemo, isRideClaim, maxDescriptionChars, RideNotFoundError, ridePhases, RideStepError } = require("./ride-demo");
 
 const Busboy = require("busboy");
@@ -540,6 +541,12 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
     windowMs: 60_000,
   });
 
+  const ownershipChat = createOwnershipChat();
+  const chatLimiter = createRateLimiter({
+    limit: Number(process.env.OWNERSHIP_CHAT_RATE_LIMIT ?? 20),
+    windowMs: 60_000,
+  });
+
   const enforceRateLimit = (limiter, request, response, scope) => {
     // Use the direct TCP peer address. Do not trust arbitrary X-Forwarded-For headers.
     const clientIp = request.socket.remoteAddress ?? "unknown";
@@ -720,6 +727,42 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
       const record = getCaseEvidence(db, caseId);
       if (record === null) return sendJson(response, 404, { error: "evidence_not_found", message: "This case has no detection result yet." });
       return sendJson(response, 200, record);
+    }
+
+    // Ownership chat: the model questions the passenger about a found ride-demo item and decides.
+    if (request.method === "POST" && requestUrl.pathname === "/v1/ownership-chats") {
+      const body = await readModelBody(request, response);
+      if (body === undefined) return;
+      if (typeof body !== "object" || body === null || typeof body.scenarioId !== "string") {
+        return sendJson(response, 400, { error: "invalid_chat_request", message: "A scenarioId is required." });
+      }
+      try {
+        return sendJson(response, 201, ownershipChat.start(body.scenarioId, body.language));
+      } catch (error) {
+        if (error instanceof ChatError) return sendJson(response, 404, { error: error.code, message: error.message });
+        throw error;
+      }
+    }
+    const chatMatch = requestUrl.pathname.match(/^\/v1\/ownership-chats\/([^/]+)\/messages$/);
+    if (request.method === "POST" && chatMatch) {
+      if (!enforceRateLimit(chatLimiter, request, response, "ownership-chat")) return;
+      const body = await readModelBody(request, response);
+      if (body === undefined) return;
+      if (typeof body !== "object" || body === null || typeof body.text !== "string") {
+        return sendJson(response, 400, { error: "invalid_message", message: "A text message is required." });
+      }
+      try {
+        const result = await ownershipChat.reply(decodeURIComponent(chatMatch[1]), body.text);
+        if (result.status === "ok") return sendJson(response, 200, result.payload);
+        const unavailable = ["llm_unavailable", "llm_not_configured"].includes(result.reason);
+        return sendJson(response, unavailable ? 503 : 502, { error: result.reason, message: "The assistant could not answer. Please send your message again." });
+      } catch (error) {
+        if (error instanceof ChatError) {
+          const status = { chat_not_found: 404, chat_finished: 409, invalid_message: 400 }[error.code] ?? 400;
+          return sendJson(response, status, { error: error.code, message: error.message });
+        }
+        throw error;
+      }
     }
 
     if (requestUrl.pathname.startsWith("/v1/rides")) {
