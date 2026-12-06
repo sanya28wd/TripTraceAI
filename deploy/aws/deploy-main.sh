@@ -2,7 +2,7 @@
 set -euo pipefail
 
 cd "${1:?Pass the EC2 checkout path}"
-git fetch --quiet origin main
+git fetch --quiet origin refs/heads/main:refs/remotes/origin/main
 target=$(git rev-parse origin/main)
 current=$(git rev-parse HEAD)
 if [[ "$target" == "$current" ]]; then exit 0; fi
