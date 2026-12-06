@@ -45,6 +45,7 @@ const parseOverride = (body) => {
 
 const createMatchingRoutes = ({ db }) => {
   const routes = [
+    ["POST", /^\/v1\/cases\/([^/]+)\/passenger-match$/, (request, id) => service.passengerResult(service.runMatch(db, id))],
     ["POST", /^\/v1\/cases\/([^/]+)\/match$/, (request, id) => {
       const result = service.runMatch(db, id);
       return { ...result, passenger: service.passengerResult(result) };

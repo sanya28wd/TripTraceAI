@@ -10,6 +10,7 @@
  * @property {{language: Language, category: string, colour: string, sensitive: boolean, confidenceBand: "high" | "medium" | "low"}} claim
  * @property {"clarification" | "manual_review" | "continue"} routingHint
  */
+/** @typedef {{status: string, clarificationQuestion: string|null}} PassengerMatch */
 
 const copy = {
   en: {
@@ -211,39 +212,35 @@ const appendTurn = (role) => {
   return message;
 };
 
-/** @param {ParseResult["claim"]} claim @returns {QuestionKey} */
-const questionFor = (claim) => {
-  if (claim.category === "other_unclassified") return "askItem";
-  if (claim.colour === "unknown") return "askColour";
-  return "askDetail";
-};
-
-/** @param {string} text @param {ParseResult} result @param {boolean} followUp @returns {void} */
-const showTurn = (text, result, followUp) => {
+/** @param {string} text @param {ParseResult} result @param {PassengerMatch} match @param {boolean} followUp @returns {void} */
+const showTurn = (text, result, match, followUp) => {
   if (!followUp && !languageChosen) renderLanguage(result.claim.language);
 
-  const reviewNeeded = result.claim.sensitive || result.routingHint === "manual_review";
-  const moreDetailNeeded = result.routingHint === "clarification"
-    || result.claim.confidenceBand !== "high"
-    || result.claim.category === "other_unclassified"
-    || result.claim.colour === "unknown";
-  const replyNeeded = !reviewNeeded && moreDetailNeeded && !followUp;
-  const nextMessage = replyNeeded ? questionFor(result.claim)
-    : reviewNeeded || moreDetailNeeded ? "review" : "received";
+  const replyNeeded = match.status === "clarification_needed";
+  const nextMessage = match.status === "manual_review" ? "review" : "received";
   const passengerTurn = appendTurn("passenger");
   passengerTurn.dir = "auto";
   if (!followUp) passengerTurn.lang = result.claim.language;
   passengerTurn.textContent = text;
   const assistantTurn = appendTurn("assistant");
-  assistantTurn.dataset.copy = nextMessage;
-  assistantTurn.textContent = copy[language][nextMessage];
-  if (replyNeeded) assistantTurn.id = "clarification-question";
+  if (replyNeeded) {
+    assistantTurn.id = "clarification-question";
+    assistantTurn.textContent = match.clarificationQuestion ?? copy[language].askDetail;
+  } else {
+    assistantTurn.dataset.copy = nextMessage;
+    assistantTurn.textContent = copy[language][nextMessage];
+  }
 
   caseReference.textContent = result.caseId;
   claimStep.hidden = true;
   statusStep.hidden = false;
   replyForm.hidden = !replyNeeded;
-  if (replyNeeded) replyInput.focus();
+  if (replyNeeded) {
+    replyInput.value = "";
+    const remaining = 1000 - (conversation?.description?.length ?? 0);
+    replyInput.maxLength = followUp ? remaining - 1 : Math.floor((remaining - 2) / 2);
+    replyInput.focus();
+  }
   else statusStep.focus();
 };
 
@@ -282,8 +279,11 @@ const wireMessageForm = (form, input, errorSelector, buttonLabel) => {
     setError(errorSelector, null);
     try {
       const result = await parseMessage(current, text);
-      conversation = { ...current, caseId: result.caseId, description: current.description ?? text };
-      showTurn(text, result, current.description !== null);
+      const match = /** @type {PassengerMatch} */ (await requestJson(
+        `/v1/cases/${encodeURIComponent(result.caseId)}/passenger-match`, { method: "POST" },
+      ));
+      conversation = { ...current, caseId: result.caseId, description: current.description === null ? text : `${current.description}\n${text}` };
+      showTurn(text, result, match, current.description !== null);
     } catch (error) {
       console.warn("Passenger message request failed", { caseId: conversation?.caseId, error });
       setError(errorSelector, httpStatus(error) === 429 ? "rateLimited" : "requestError");
