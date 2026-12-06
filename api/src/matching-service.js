@@ -233,6 +233,7 @@ const listReviews = (db) => db.prepare("SELECT case_id FROM cases WHERE status =
     caseId: current.caseId,
     tripId: current.tripId,
     sourceType: current.sourceType,
+    createdAt: current.createdAt,
     updatedAt: current.updatedAt,
     manualReviewReason: review?.details?.manualReviewReason ?? review?.details?.reason ?? null,
     note: review?.note ?? null,
