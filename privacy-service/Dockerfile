@@ -27,3 +27,5 @@ RUN useradd --system --no-create-home privacy
 USER privacy
 EXPOSE 8100
 CMD ["uvicorn", "app:main_app", "--factory", "--host", "0.0.0.0", "--port", "8100"]
+
+HEALTHCHECK --start-period=60s CMD curl -fsS http://127.0.0.1:8100/health || exit 1
