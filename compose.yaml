@@ -1,6 +1,6 @@
 services:
   web:
-    image: nginx:1.27-alpine
+    image: nginx:1.30.8-alpine
     ports:
       - "127.0.0.1:8080:80"
     volumes:
@@ -12,12 +12,18 @@ services:
   api:
     build:
       context: ./api
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "127.0.0.1:8000:8000"
     environment:
+      - HOST=0.0.0.0
       - TRIPTRACE_SIMULATED_DETECTION=${TRIPTRACE_SIMULATED_DETECTION:-0}
       - TRIPTRACE_MODEL_DETECTION=${TRIPTRACE_MODEL_DETECTION:-0}
       - DETECTOR_URL=http://detector:8200
+      - TRIPTRACE_PERSISTENT_INBOX=1
       - DATA_DIR=/app/storage
       - REDACTION_URL=http://privacy:8100
       - LLM_PROVIDER=${LLM_PROVIDER:-ollama}

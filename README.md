@@ -39,6 +39,8 @@ docker compose logs -f privacy api
 
 The log command follows new output. Press **Ctrl+C** to stop following logs without stopping the containers. The API is available at `http://localhost:8000`; the web app is at `http://localhost:8080`.
 
+Use the stack as a local, single-operator demo. Keep the host ports on loopback and open the web app through its local origin. Sharing access to case records, evidence, or driver actions requires authenticated users and record-level permissions.
+
 The privacy service loads its models before reporting healthy. If its model files are missing or fail to load, uploads are blocked. The Compose health check reports this state, and the API waits for the privacy service to become healthy before starting.
 
 To stop the stack while keeping stored API data:

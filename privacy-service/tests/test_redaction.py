@@ -215,3 +215,11 @@ def test_api_rejects_wrong_type_and_empty_body():
     app = client([FACE_DET(), OBJ_DET()])
     assert app.post("/v1/redact", content=b"x", headers={"Content-Type": "text/plain"}).status_code == 415
     assert app.post("/v1/redact", content=b"", headers={"Content-Type": "image/png"}).status_code == 400
+
+
+def test_api_limits_streamed_uploads_without_content_length():
+    app = client([FACE_DET(), OBJ_DET()])
+    chunks = (b"\0" * (1024 * 1024) for _ in range(7))
+    response = app.post("/v1/redact", content=chunks, headers={"Content-Type": "image/png"})
+    assert response.status_code == 413
+    assert response.json() == {"status": "failed", "reason": "image_too_large"}

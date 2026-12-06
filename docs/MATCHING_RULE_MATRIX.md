@@ -51,3 +51,29 @@ The review UI uses `listCases()` and `submitDecision(caseId, payload)`. A case i
 | Strong backpack match | `CANDIDATE_MATCHED` | Accept with a note |
 | Ambiguous headphones claim | `NEEDS_CLARIFICATION` | Request a safe identifying detail with a note |
 | Passport match | `MANUAL_REVIEW_REQUIRED` | Verify ownership and handover eligibility, then accept with a note |
+
+## Person B checkpoint evaluation
+
+The local reference matcher uses `T_LOW = 0.55` and `T_HIGH = 0.85`. It scores exact agreement on category (25 points), item type (15), colour (20), brand (20), trip (10), size (5), and seat area (5). Missing values earn zero. Distinctive marks can trigger a conflict without contributing points.
+
+A score below `T_LOW` yields the evaluation pair outcome `NO_MATCH`. Incompatible item types, categories, or trips also exclude a pair. The case-level workflow above still sends cases with no eligible evidence or low confidence to human review. Sensitive items and ownership or handover verification always require human review, regardless of score. An otherwise eligible pair with conflicting colour, brand, or distinctive mark also goes to human review.
+
+| Metric | Result on 26 synthetic pairs |
+| --- | --- |
+| False match rate | 0.0% (0/16 clear mismatches, sensitive items, and conflicts advanced automatically) |
+| Missed match rate | 0.0% (0/5 clear matches failed to advance) |
+| Escalation accuracy | 100.0% (11/11 sensitive or conflicting pairs routed to human review or clarification) |
+| Exact route accuracy | 100.0% (26/26) |
+| Evidence grounding | 26/26 explanations passed |
+
+The sweep evaluated 12 combinations of low thresholds (0.50, 0.55, 0.60) and high thresholds (0.80, 0.85, 0.90, 0.95). At a high threshold of 0.85, the low threshold of 0.50 sent a clear mismatch to clarification and 0.60 sent the weakest uncertain claim to `NO_MATCH`. With the low threshold at 0.55, a high threshold of 0.80 advanced one uncertain claim and 0.95 missed one clear match. The high thresholds of 0.85 and 0.90 tied across all four routing metrics, so the evaluation retained the checkpoint value of 0.85. Exact route accuracy captures uncertain claims, which are outside the false match denominator.
+
+These results describe the reference matcher on the synthetic calibration dataset. Person C owns the deployed thresholds and routing integration.
+
+Run from the repository root with Node.js 22.18 or newer.
+
+```sh
+node eval/run_eval.ts
+node eval/run_eval.ts --sweep
+node eval/check_demo.ts
+```

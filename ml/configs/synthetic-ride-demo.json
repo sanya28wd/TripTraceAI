@@ -1,0 +1,260 @@
+{
+  "name": "synthetic-ride-demo-pairs",
+  "purpose": "Before/after photo pairs of the same cab for the ride demo. Not training data: candidates are screened with the detector and the clear ones are kept.",
+  "images": 240,
+  "seed": 20261206,
+  "resolution": [
+    1280,
+    960
+  ],
+  "render_samples": 160,
+  "empty_cabin_fraction": 0.15,
+  "objects_per_image": [
+    1,
+    2
+  ],
+  "driver_side": "right",
+  "allowed_licenses": [
+    "cc0",
+    "by",
+    "by-sa"
+  ],
+  "models_per_category": 10,
+  "max_glb_megabytes": 60,
+  "max_faces": 400000,
+  "camera_modes": {
+    "front_cabin": 0.6,
+    "rear_view": 0.4
+  },
+  "night_fraction": 0.0,
+  "detector_classes": [
+    "smartphone",
+    "laptop",
+    "suitcase",
+    "wallet",
+    "backpack",
+    "clothing",
+    "keys",
+    "glasses",
+    "handbag"
+  ],
+  "models_per_category_override": {
+    "smartphone": 40,
+    "wallet": 13,
+    "keys": 30
+  },
+  "procedural_fraction": {
+    "smartphone": 0.5,
+    "wallet": 0.5,
+    "keys": 0.5
+  },
+  "category_weights": {
+    "smartphone": 3,
+    "keys": 3,
+    "wallet": 2,
+    "backpack": 2,
+    "suitcase": 1.5,
+    "handbag": 1.5,
+    "laptop": 1,
+    "sunglasses": 1,
+    "jacket": 0.7
+  },
+  "max_per_image": {},
+  "small_item_max_m": 0.2,
+  "small_item_surfaces": {
+    "seat": 0.55,
+    "front_seat": 0.25,
+    "floor": 0.1,
+    "seat_edge": 0.1
+  },
+  "cover_categories": [],
+  "cover_fraction": 0.0,
+  "aim_categories": [],
+  "aim_at_target_fraction": 0.0,
+  "large_item_front_seat_fraction": 0.3,
+  "camera_effects": {
+    "noise_sigma": [
+      0.5,
+      2.0
+    ],
+    "blur_probability": 0.0,
+    "blur_px": [
+      0.4,
+      0.8
+    ],
+    "jpeg_quality": [
+      92,
+      95
+    ]
+  },
+  "people": {
+    "driver": 1.0,
+    "front_passenger": 0.0,
+    "rear_seat": 0.0,
+    "child_seat": 0.0,
+    "seat_belt": 0.9
+  },
+  "clutter": {
+    "per_image": [
+      0,
+      1
+    ],
+    "weights": {
+      "tissues": 1.0,
+      "receipt": 1.0
+    }
+  },
+  "pair": {
+    "driver_item_fraction": 0.4
+  },
+  "categories": [
+    {
+      "id": "smartphone",
+      "lvis": [
+        "cellular_telephone"
+      ],
+      "noun": "smartphone",
+      "detector_class": "smartphone",
+      "size_m": 0.15,
+      "floor_weight": 0.3,
+      "pose": true,
+      "synonyms": [
+        "mobile phone",
+        "cell phone",
+        "phone"
+      ]
+    },
+    {
+      "id": "laptop",
+      "lvis": [
+        "laptop_computer"
+      ],
+      "noun": "laptop",
+      "detector_class": "laptop",
+      "size_m": 0.34,
+      "floor_weight": 0.2,
+      "pose": false,
+      "synonyms": [
+        "notebook computer",
+        "computer"
+      ]
+    },
+    {
+      "id": "suitcase",
+      "lvis": [
+        "suitcase"
+      ],
+      "noun": "suitcase",
+      "detector_class": "suitcase",
+      "size_m": 0.55,
+      "floor_weight": 0.0,
+      "pose": true,
+      "synonyms": [
+        "luggage",
+        "trolley bag",
+        "travel bag"
+      ]
+    },
+    {
+      "id": "wallet",
+      "lvis": [
+        "wallet"
+      ],
+      "noun": "wallet",
+      "detector_class": "wallet",
+      "size_m": 0.11,
+      "floor_weight": 0.35,
+      "pose": true,
+      "synonyms": [
+        "purse",
+        "billfold",
+        "card holder"
+      ]
+    },
+    {
+      "id": "backpack",
+      "lvis": [
+        "backpack"
+      ],
+      "noun": "backpack",
+      "detector_class": "backpack",
+      "size_m": 0.45,
+      "floor_weight": 0.25,
+      "pose": true,
+      "synonyms": [
+        "rucksack",
+        "school bag",
+        "bag"
+      ]
+    },
+    {
+      "id": "handbag",
+      "lvis": [
+        "handbag"
+      ],
+      "noun": "handbag",
+      "detector_class": "handbag",
+      "size_m": 0.32,
+      "floor_weight": 0.25,
+      "pose": true,
+      "synonyms": [
+        "purse",
+        "ladies bag",
+        "bag"
+      ]
+    },
+    {
+      "id": "keys",
+      "lvis": [
+        "key"
+      ],
+      "noun": "key",
+      "detector_class": "keys",
+      "size_m": 0.08,
+      "floor_weight": 0.4,
+      "pose": false,
+      "synonyms": [
+        "keys",
+        "car key",
+        "keychain",
+        "house key"
+      ]
+    },
+    {
+      "id": "sunglasses",
+      "lvis": [
+        "sunglasses"
+      ],
+      "noun": "pair of sunglasses",
+      "detector_class": "glasses",
+      "size_m": 0.145,
+      "floor_weight": 0.3,
+      "pose": false,
+      "synonyms": [
+        "shades",
+        "sunglasses",
+        "glasses"
+      ]
+    },
+    {
+      "id": "jacket",
+      "lvis": [
+        "jacket",
+        "blazer",
+        "raincoat",
+        "parka",
+        "ski_parka"
+      ],
+      "noun": "jacket",
+      "detector_class": "clothing",
+      "size_m": 0.62,
+      "floor_weight": 0.1,
+      "pose": false,
+      "synonyms": [
+        "coat",
+        "outerwear",
+        "clothing"
+      ]
+    }
+  ]
+}

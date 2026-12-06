@@ -8,9 +8,30 @@ from pathlib import Path
 from typing import cast
 
 import torch
+import yaml
 
 from train_detector import load_configuration, require_cuda, train_model
 from training_dataset import digest, verify_dataset
+
+
+def verify_training_layout(dataset: Path, layout: Path) -> None:
+    """Check the exact files and settings RF-DETR will load from an existing run."""
+    source_schema: dict[str, object] = cast(dict[str, object], yaml.safe_load((dataset / "data.yaml").read_text()))
+    settings: Path = layout / "data.yaml"
+    loader_schema: object = yaml.safe_load(settings.read_text())
+    if settings.resolve() != settings or loader_schema != {**source_schema, "train": "train/images", "val": "val/images"}:
+        raise ValueError(f"Loader settings changed: {settings}; restore the original layout before resuming")
+    for split in ("train", "val"):
+        for kind in ("images", "labels"):
+            source_dir: Path = dataset / kind / split
+            actual_dir: Path = layout / split / kind
+            names: set[str] = {path.name for path in source_dir.iterdir() if path.is_file()}
+            if actual_dir.resolve() != actual_dir or names != {path.name for path in actual_dir.iterdir()}:
+                raise ValueError(f"Loader contents changed: {actual_dir}; restore the original layout before resuming")
+            for name in sorted(names):
+                actual: Path = actual_dir / name
+                if actual.is_symlink() or not actual.samefile(source_dir / name):
+                    raise ValueError(f"Loader file is no longer linked to the verified dataset: {actual}")
 
 
 def main() -> None:
@@ -36,6 +57,7 @@ def main() -> None:
         raise ValueError(f"Run settings changed: {configuration_path}; resume requires the original configuration")
     if verify_dataset(dataset) != metadata["dataset_sha256"] or digest(weights) != metadata["pretrained_weights_sha256"]:
         raise ValueError(f"Dataset or pretrained weights changed for run {output}")
+    verify_training_layout(dataset, output / "dataset-layout")
     resolution, configuration = load_configuration(configuration_path, output)
     state: dict[str, object] = torch.load(checkpoint, map_location="cpu", weights_only=False)
     if not state.get("optimizer_states") or not state.get("lr_schedulers"):

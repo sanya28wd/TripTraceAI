@@ -73,12 +73,17 @@ async function start() {
   let scale = 1;
   const stage = element('stage');
   const inner = element('stage-inner');
-  const svg = /** @type {SVGSVGElement} */ (document.getElementById('image-svg'));
-  const imageNode = /** @type {SVGImageElement} */ (document.getElementById('source-image'));
-  const boxesNode = /** @type {SVGGElement} */ (document.getElementById('boxes'));
+  const stageSvg = document.querySelector('#image-svg');
+  const stageImage = document.querySelector('#source-image');
+  const stageBoxes = document.querySelector('#boxes');
+  if (!(stageSvg instanceof SVGSVGElement) || !(stageImage instanceof SVGImageElement) || !(stageBoxes instanceof SVGGElement)) {
+    throw new Error('Missing image review controls.');
+  }
+  const svg = stageSvg, imageNode = stageImage, boxesNode = stageBoxes;
   const canvas = /** @type {HTMLCanvasElement} */ (element('crop'));
-  const context = canvas.getContext('2d');
-  if (context === null) throw new Error('Your browser does not support the object preview.');
+  const drawingContext = canvas.getContext('2d');
+  if (drawingContext === null) throw new Error('Your browser does not support the object preview.');
+  const context = drawingContext;
   const coordinateIds = ['x1', 'y1', 'x2', 'y2'];
 
   /** @param {unknown} error @returns {void} */
@@ -233,7 +238,7 @@ async function start() {
       button.addEventListener('click', () => { selectedId = box.id; renderEditor(); renderBoxes(); });
       boxList.append(button);
     }
-    for (const node of element('annotation-form').querySelectorAll('input,select,textarea')) /** @type {HTMLInputElement} */ (node).disabled = annotation === null;
+    for (const node of element('annotation-form').querySelectorAll('input,select,textarea')) /** @type {HTMLInputElement} */ (node).disabled = busy || annotation === null;
     select('category').value = annotation?.category ?? '';
     input('color').value = annotation?.color ?? '';
     textarea('description').value = annotation?.description ?? '';
@@ -336,10 +341,29 @@ async function start() {
     renderQueue(); renderEditor(); resizeStage(); renderStatus();
   }
 
+  /** @returns {Box} */
+  function editorBox() {
+    return /** @type {Box} */ (coordinateIds.map((field) => input(field).valueAsNumber));
+  }
+
+  /** @param {() => Promise<void>} work @returns {Promise<void>} */
+  async function withReviewOperation(work) {
+    if (busy || drag !== null) return;
+    busy = true;
+    renderStatus();
+    try { await work(); } finally { busy = false; renderStatus(); }
+  }
+
   /** @param {Status} status @returns {Promise<void>} */
   async function persist(status) {
     if (current === null || review === null) return;
-    if (status !== 'no_target' && selectedAnnotation() !== null && !(/** @type {HTMLFormElement} */ (element('annotation-form'))).reportValidity()) throw new Error('Correct the highlighted box coordinates first.');
+    const annotation = selectedAnnotation();
+    if (status !== 'no_target' && annotation !== null) {
+      const box = editorBox();
+      const error = boxError(box, current.width, current.height);
+      if (error !== null) throw new Error(error);
+      if (box.some((value, index) => value !== annotation.box[index])) replaceAnnotation({...annotation, box});
+    }
     if (status !== 'draft' && !input('reviewer').value.trim()) { input('reviewer').focus(); throw new Error('Enter your reviewer name before saving a decision.'); }
     if (status === 'approved' && (!review.annotations.length || review.annotations.some((annotation) => annotation.category === null))) throw new Error('Select a category for every box before approving.');
     if (status === 'excluded' && !textarea('note').value.trim()) { textarea('note').focus(); throw new Error('Add a short reason for excluding this image.'); }
@@ -358,9 +382,10 @@ async function start() {
 
   /** @param {string} id @returns {Promise<void>} */
   async function navigate(id) {
-    if (busy) return;
-    busy = true; renderStatus();
-    try { if (dirty) await persist('draft'); openCase(id); } finally { busy = false; renderStatus(); }
+    await withReviewOperation(async () => {
+      if (dirty) await persist('draft');
+      openCase(id);
+    });
   }
 
   /** @param {number} offset @returns {Promise<void>} */
@@ -377,8 +402,7 @@ async function start() {
     const visible = visibleTasks();
     const index = visible.findIndex((task) => task.id === current?.id);
     const nextId = visible[index + 1]?.id;
-    busy = true; renderStatus();
-    try {
+    await withReviewOperation(async () => {
       await persist(status);
       const remaining = visibleTasks();
       const next = remaining.find((task) => task.id === nextId) ?? remaining.find((task) => task.id !== current?.id);
@@ -386,17 +410,19 @@ async function start() {
         element('save-status').textContent = 'Decision saved. No further cases in this filter.';
         renderEditor(); renderBoxes();
       }
-    } finally { busy = false; renderStatus(); }
+    });
   }
 
   /** @returns {Promise<void>} */
   async function reloadSaved() {
-    const id = current?.id;
-    const snapshot = /** @type {Snapshot} */ (await requestJson('/api/tasks', {method: 'GET'}));
-    tasks = snapshot.tasks;
-    dirty = false;
-    element('error').hidden = true;
-    if (id) openCase(id); else renderQueue();
+    await withReviewOperation(async () => {
+      const id = current?.id;
+      const snapshot = /** @type {Snapshot} */ (await requestJson('/api/tasks', {method: 'GET'}));
+      tasks = snapshot.tasks;
+      dirty = false;
+      element('error').hidden = true;
+      if (id) openCase(id); else renderQueue();
+    });
   }
 
   /** @param {PointerEvent} event @returns {Point} */
@@ -408,7 +434,7 @@ async function start() {
   }
 
   svg.addEventListener('pointerdown', (event) => {
-    if (current === null || review === null || busy || event.button !== 0) return;
+    if (current === null || review === null || busy || drag !== null || event.button !== 0) return;
     const point = imagePoint(event);
     const target = event.target instanceof Element ? event.target.closest('[data-box]') : null;
     if (drawing) {
@@ -430,9 +456,9 @@ async function start() {
     renderEditor(); renderBoxes();
   });
   svg.addEventListener('pointermove', (event) => {
-    if (drag === null || current === null) return;
+    if (busy || drag === null || drag.pointerId !== event.pointerId || current === null) return;
     const point = imagePoint(event), annotation = selectedAnnotation();
-    if (annotation === null) return;
+    if (annotation?.id !== drag.annotationId) return;
     /** @type {Box|null} */ let box;
     if (drag.kind === 'draw') box = drawBox(drag.start, point, current.width, current.height);
     else if (drag.kind === 'move') box = moveBox(drag.original, {x: point.x - drag.start.x, y: point.y - drag.start.y}, current.width, current.height);
@@ -441,7 +467,7 @@ async function start() {
   });
   /** @param {PointerEvent} event @returns {void} */
   function endDrag(event) {
-    if (drag === null) return;
+    if (drag?.pointerId !== event.pointerId) return;
     if (svg.hasPointerCapture(event.pointerId)) svg.releasePointerCapture(event.pointerId);
     drag = null;
     drawing = false;
@@ -455,15 +481,18 @@ async function start() {
     const annotation = selectedAnnotation();
     if (annotation !== null) { replaceAnnotation({...annotation, category: select('category').value || null}); renderEditor(); }
   });
-  for (const id of coordinateIds) input(id).addEventListener('change', () => {
-    const annotation = selectedAnnotation();
-    if (annotation === null || current === null) return;
-    for (const field of coordinateIds) input(field).setCustomValidity('');
-    const box = /** @type {Box} */ (coordinateIds.map((field) => input(field).valueAsNumber));
-    const message = boxError(box, current.width, current.height);
-    if (message !== null) { input(id).setCustomValidity(message); input(id).reportValidity(); return; }
-    replaceAnnotation({...annotation, box});
-  });
+  for (const id of coordinateIds) {
+    input(id).addEventListener('input', setDirty);
+    input(id).addEventListener('change', () => {
+      const annotation = selectedAnnotation();
+      if (annotation === null || current === null) return;
+      for (const field of coordinateIds) input(field).setCustomValidity('');
+      const box = editorBox();
+      const message = boxError(box, current.width, current.height);
+      if (message !== null) { input(id).setCustomValidity(message); input(id).reportValidity(); return; }
+      replaceAnnotation({...annotation, box});
+    });
+  }
   input('color').addEventListener('input', () => { const annotation = selectedAnnotation(); if (annotation) replaceAnnotation({...annotation, color: input('color').value}); });
   textarea('description').addEventListener('input', () => { const annotation = selectedAnnotation(); if (annotation) replaceAnnotation({...annotation, description: textarea('description').value}); });
   textarea('note').addEventListener('input', setDirty);
@@ -484,16 +513,12 @@ async function start() {
   element('no-target').addEventListener('click', () => void decideAndNext('no_target').catch(showError));
   for (const id of ['status-filter', 'category-filter', 'attention-filter']) element(id).addEventListener('change', renderQueue);
   input('search').addEventListener('input', renderQueue);
-  element('export').addEventListener('click', () => void (async () => {
-    if (busy) return;
-    busy = true; renderStatus();
-    try {
-      if (dirty) await persist('draft');
-      const payload = await requestJson('/api/export', {method: 'GET'});
-      const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json'}));
-      const link = document.createElement('a'); link.href = url; link.download = `triptrace-reviews-${new Date().toISOString().slice(0, 10)}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } finally { busy = false; renderStatus(); }
-  })().catch(showError));
+  element('export').addEventListener('click', () => void withReviewOperation(async () => {
+    if (dirty) await persist('draft');
+    const payload = await requestJson('/api/export', {method: 'GET'});
+    const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json'}));
+    const link = document.createElement('a'); link.href = url; link.download = `triptrace-reviews-${new Date().toISOString().slice(0, 10)}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }).catch(showError));
   window.addEventListener('beforeunload', (event) => { if (dirty) { event.preventDefault(); event.returnValue = ''; } });
   window.addEventListener('resize', resizeStage);
   document.addEventListener('keydown', (event) => {

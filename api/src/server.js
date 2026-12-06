@@ -7,8 +7,8 @@ const { randomUUID } = require("node:crypto");
 const { openDatabase } = require("./db");
 const { createTrip, getTrip } = require("./trips-repo");
 const { caseSourceTypes, createCase, getCase, getCaseTimeline, isCaseSourceType, TripNotFoundError } = require("./cases-repo");
-const { bytesMatchContentType, CaseNotFoundError, getServableCrop, getServableImage, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, saveCaseImage } = require("./images-repo");
-const { getObjectPath } = require("./object-store");
+const { bytesMatchContentType, CaseNotFoundError, getServableCrop, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, readServableImage, saveCaseImage } = require("./images-repo");
+const { readObject } = require("./object-store");
 const { describeEvidence } = require("./evidence-describer");
 const { maxClaimChars, parseClaim } = require("./claim-parser");
 const { createCaseModels } = require("./case-models");
@@ -16,6 +16,8 @@ const { createRateLimiter } = require("./rate-limiter");
 const { driverActions, driverTransitions, outcomeMessages } = require("./driver-actions");
 const { createDriverInbox } = require("./driver-alerts-repo");
 const { getCaseEvidence, listEvidence } = require("./evidence-repo");
+const { createMatchingRoutes } = require("./matching-routes");
+const { recheckClaims } = require("./matching-service");
 
 const { createModelDetection, DetectorUnavailableError, simulateDetection, UnsupportedFixtureError } = require("./detection-provider");
 const { DetectionConflictError, saveDetectionUpload } = require("./detection-upload");
@@ -23,14 +25,16 @@ const { detectItems } = require("./detector-client");
 const { ChatError, createOwnershipChat } = require("./ownership-chat");
 const { createRideDemo, isRideClaim, maxDescriptionChars, RideNotFoundError, ridePhases, RideStepError } = require("./ride-demo");
 
-const Busboy = require("busboy");
+const { InvalidBodyError, PayloadTooLargeError, readBinaryBody, readJsonBody, readMultipartBody } = require("./request-body");
+
 const port = Number(process.env.PORT ?? 8000);
-const host = process.env.HOST ?? "0.0.0.0";
+const host = process.env.HOST ?? "127.0.0.1";
 // Detection on detection-case uploads: the trained detector (TRIPTRACE_MODEL_DETECTION=1) or the
 // two-fixture simulation (TRIPTRACE_SIMULATED_DETECTION=1). The model wins if both are set.
 const modelUploads = process.env.TRIPTRACE_MODEL_DETECTION === "1";
 const simulateUploads = modelUploads || process.env.TRIPTRACE_SIMULATED_DETECTION === "1";
 const detectionProvider = modelUploads ? createModelDetection() : simulateDetection;
+const persistentInbox = simulateUploads || process.env.TRIPTRACE_PERSISTENT_INBOX === "1";
 const mockCasesPath = path.join(__dirname, "..", "mock-data", "cases.json");
 const dataDir = process.env.DATA_DIR ?? path.join(__dirname, "..", "storage");
 
@@ -81,25 +85,6 @@ const resolveSimulatedCrop = () => simulatedCrop;
 const imageRejectedMessage = "Only JPEG or PNG images up to 5 MB are accepted.";
 const privacyBlockedMessage = "This image could not be safely processed, so it was not saved. Operations has been notified.";
 
-class PayloadTooLargeError extends Error {
-  constructor() { super("Request body is too large."); this.name = "PayloadTooLargeError"; }
-}
-
-/** Reads a raw request body and rejects as soon as it passes limitBytes. */
-const readBinaryBody = (request, limitBytes) => new Promise((resolve, reject) => {
-  const chunks = [];
-  let total = 0;
-  let tooLarge = false;
-  request.on("data", (chunk) => {
-    if (tooLarge) return;
-    total += chunk.length;
-    if (total > limitBytes) { tooLarge = true; chunks.length = 0; reject(new PayloadTooLargeError()); return; }
-    chunks.push(chunk);
-  });
-  request.on("end", () => { if (!tooLarge) resolve(Buffer.concat(chunks)); });
-  request.on("error", reject);
-});
-
 /** @returns {MockCase[]} */
 const loadMockCases = () => {
   const fileContents = fs.readFileSync(mockCasesPath, "utf8");
@@ -110,45 +95,31 @@ const loadMockCases = () => {
 
 /** @param {http.ServerResponse} response @param {number} statusCode @param {unknown} payload */
 const sendJson = (response, statusCode, payload) => {
-  response.writeHead(statusCode, { "Content-Type": "application/json; charset=utf-8" });
+  response.writeHead(statusCode, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "Cross-Origin-Resource-Policy": "same-origin",
+    "X-Content-Type-Options": "nosniff",
+  });
   response.end(JSON.stringify(payload));
 };
 
-/** @param {http.IncomingMessage} request @returns {Promise<unknown>} */
-const readJsonBody = (request) => new Promise((resolve, reject) => {
-  let body = "";
-  request.setEncoding("utf8");
-  request.on("data", (chunk) => { body += chunk; });
-  request.on("end", () => {
-    if (body.length === 0) {
-      resolve({});
-      return;
-    }
-    try {
-      resolve(JSON.parse(body));
-    } catch {
-      reject(new Error("Request body must be valid JSON."));
-    }
-  });
-  request.on("error", reject);
-});
+/** @param {http.IncomingMessage} request @returns {boolean} */
+const isLocalRequest = (request) => {
+  const authority = request.headers.host ?? "";
+  if (!/^(?:localhost|127\.0\.0\.1|\[::1\]|api)(?::\d{1,5})?$/i.test(authority)) return false;
+  const origin = URL.parse(`http://${authority}`)?.origin;
+  return origin !== undefined && (request.headers.origin === undefined || request.headers.origin === origin);
+};
 
-/**
- * Reads and parses a JSON body with a strict byte limit.
- * @param {http.IncomingMessage} request
- * @param {number} limitBytes
- * @returns {Promise<unknown>}
- */
-const readJsonBodyLimited = async (request, limitBytes) => {
-  const bytes = await readBinaryBody(request, limitBytes);
-
-  if (bytes.byteLength === 0) return {};
-
-  try {
-    return JSON.parse(bytes.toString("utf8"));
-  } catch {
-    throw new Error("Request body must be valid JSON.");
+/** @param {http.ServerResponse} response @param {unknown} error @param {string} code */
+const rejectBody = (response, error, code) => {
+  if (error instanceof PayloadTooLargeError) {
+    response.setHeader("Connection", "close");
+    return sendJson(response, 413, { error: "request_too_large" });
   }
+  if (!(error instanceof InvalidBodyError)) throw error;
+  return sendJson(response, 400, { error: code, message: error.message });
 };
 
 /**
@@ -163,10 +134,13 @@ const readModelBody = async (request, response) => {
     return undefined;
   }
   try {
-    return await readJsonBodyLimited(request, 16 * 1024);
+    return await readJsonBody(request);
   } catch (error) {
-    if (error instanceof PayloadTooLargeError) sendJson(response, 413, { error: "request_too_large" });
-    else sendJson(response, 400, { error: "invalid_json" });
+    if (error instanceof PayloadTooLargeError) {
+      response.setHeader("Connection", "close");
+      sendJson(response, 413, { error: "request_too_large" });
+    } else if (error instanceof InvalidBodyError) sendJson(response, 400, { error: "invalid_json" });
+    else throw error;
     return undefined;
   }
 };
@@ -207,107 +181,6 @@ const sendModelResult = (response, result, messages) => {
       return sendJson(response, 500, { error: "image_read_failed", message: "The stored image could not be read." });
   }
 };
-
-/**
- * Parse a multipart/form-data request.
- * The uploaded image is kept in memory only and is not stored on disk.
- *
- * @param {http.IncomingMessage} request
- * @returns {Promise<{
- *   tripId?: string,
- *   description?: string,
- *   language?: string,
- *   imageConsent?: string,
- *   image?: { buffer: Buffer, filename: string, mimeType: string }
- * }>}
- */
-
-const readMultipartBody = (request) => new Promise((resolve, reject) => {
-  const contentType = request.headers["content-type"];
-
-  if (typeof contentType !== "string" || !contentType.startsWith("multipart/form-data")) {
-    reject(new Error("Request must use multipart/form-data."));
-    return;
-  }
-
-  let busboy;
-
-  try {
-    busboy = Busboy({
-      headers: request.headers,
-      limits: {
-        fieldSize: 10 * 1024,
-        fileSize: 5 * 1024 * 1024,
-        files: 1,
-        fields: 10,
-        parts: 11,
-      },
-    });
-  } catch {
-    reject(new Error("Invalid multipart request."));
-    return;
-  }
-
-  const fields = {};
-  let image;
-  let fileError = null;
-
-  busboy.on("field", (name, value) => {
-    fields[name] = value;
-  });
-
-  busboy.on("file", (name, file, info) => {
-    if (name !== "itemImage") {
-      file.resume();
-      return;
-    }
-    // An unselected file input may arrive as an empty file field.
-    if (!info.filename) {
-      file.resume();
-      return;
-    }
-    const chunks = [];
-
-    file.on("data", (chunk) => {
-      chunks.push(chunk);
-    });
-
-    file.on("limit", () => {
-      fileError = new Error("Image must be 5 MB or smaller.");
-    });
-
-    file.on("end", () => {
-      if (fileError !== null) {
-        return;
-      }
-
-      image = {
-        buffer: Buffer.concat(chunks),
-        filename: info.filename,
-        mimeType: info.mimeType,
-      };
-    });
-  });
-
-  busboy.on("error", reject);
-
-  busboy.on("finish", () => {
-    if (fileError !== null) {
-      reject(fileError);
-      return;
-    }
-
-    resolve({
-      tripId: fields.tripId,
-      description: fields.description,
-      language: fields.language,
-      imageConsent: fields.imageConsent,
-      ...(image ? { image } : {}),
-    });
-  });
-
-  request.pipe(busboy);
-});
 
 /**
  * @param {unknown} value
@@ -585,9 +458,22 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
   const replaceAlert = (nextAlert) => { alerts = alerts.map((alert) => alert.alertId === nextAlert.alertId ? nextAlert : alert); };
 
   const driverInbox = createDriverInbox(db, demoDriver.driverId);
+  const handleMatching = createMatchingRoutes({ db });
 
   return async (request, response) => {
-    const requestUrl = new URL(request.url ?? "/", `http://${request.headers.host ?? "localhost"}`);
+    if (!isLocalRequest(request)) {
+      return sendJson(response, 403, { error: "request_not_local", message: "Use the local TripTrace origin." });
+    }
+    const target = request.url ?? "/";
+    const requestUrl = target.startsWith("/") && URL.parse(target, "http://localhost");
+    try {
+      if (!requestUrl || requestUrl.origin !== "http://localhost") throw new URIError("Invalid request target.");
+      decodeURI(requestUrl.pathname);
+    } catch (error) {
+      if (!(error instanceof URIError)) throw error;
+      return sendJson(response, 400, { error: "invalid_request_target", message: "The request path is invalid." });
+    }
+    if (await handleMatching(request, response, requestUrl)) return;
     if (request.method === "GET" && requestUrl.pathname === "/health") return sendJson(response, 200, { status: "ok" });
 
     if (request.method === "POST" && requestUrl.pathname === "/v1/trips") {
@@ -602,7 +488,7 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
 
     if (request.method === "POST" && requestUrl.pathname === "/v1/cases") {
       /** @type {unknown} */ let body;
-      try { body = await readJsonBody(request); } catch (error) { return sendJson(response, 400, { error: "invalid_json", message: error instanceof Error ? error.message : "Request body must be valid JSON." }); }
+      try { body = await readJsonBody(request); } catch (error) { return rejectBody(response, error, "invalid_json"); }
       if (!isCreateCaseRequest(body)) return sendJson(response, 400, { error: "invalid_case", message: `A string tripId and a sourceType of ${caseSourceTypes.join(" or ")} are required.` });
       try {
         return sendJson(response, 201, createCase(db, { tripId: body.tripId, sourceType: body.sourceType }, new Date()));
@@ -624,7 +510,10 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
       }
       /** @type {Buffer} */ let bytes;
       try { bytes = await readBinaryBody(request, maxImageBytes); } catch (error) {
-        if (error instanceof PayloadTooLargeError) return sendJson(response, 413, { error: "image_too_large", message: imageRejectedMessage });
+        if (error instanceof PayloadTooLargeError) {
+          response.setHeader("Connection", "close");
+          return sendJson(response, 413, { error: "image_too_large", message: imageRejectedMessage });
+        }
         throw error;
       }
       if (bytes.byteLength === 0) return sendJson(response, 400, { error: "empty_image", message: "The request did not include an image." });
@@ -694,15 +583,21 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
     const imageMatch = requestUrl.pathname.match(/^\/v1\/images\/([^/]+)$/);
     if (request.method === "GET" && imageMatch) {
       const id = decodeURIComponent(imageMatch[1]);
-      const image = id.startsWith("CROP-") ? getServableCrop(db, id) : getServableImage(db, id);
-      if (image === null) return sendJson(response, 404, { error: "image_not_found", message: "No image exists for this ID." });
-      const bytes = await fs.promises.readFile(getObjectPath(dataDir, image.storageKey));
+      // Crops are served only while their source image is servable; both are checked against their type.
+      const crop = id.startsWith("CROP-") ? getServableCrop(db, id) : null;
+      const stored = crop !== null
+        ? { image: { contentType: crop.contentType }, bytes: await readObject(dataDir, crop.storageKey) }
+        : id.startsWith("CROP-") ? null : await readServableImage(db, dataDir, id);
+      if (stored === null) return sendJson(response, 404, { error: "image_not_found", message: "No image exists for this ID." });
+      const { image, bytes } = stored;
+      if (!bytesMatchContentType(bytes, image.contentType)) throw new Error("Stored crop does not match its recorded content type.");
       response.writeHead(200, {
         "Content-Type": image.contentType,
         "Content-Length": bytes.byteLength,
         // Never let a browser guess a different type, and never cache case evidence in shared caches.
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store",
+        "Cross-Origin-Resource-Policy": "same-origin",
       });
       return response.end(bytes);
     }
@@ -772,7 +667,7 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
         if (request.method === "POST" && requestUrl.pathname === "/v1/rides") return sendJson(response, 201, rideDemo.startRide(new Date()));
         if (request.method === "POST" && requestUrl.pathname === "/v1/rides/claims") {
           /** @type {unknown} */ let body;
-          try { body = await readJsonBody(request); } catch (error) { return sendJson(response, 400, { error: "invalid_json", message: error instanceof Error ? error.message : "Invalid JSON." }); }
+          try { body = await readJsonBody(request); } catch (error) { return rejectBody(response, error, "invalid_json"); }
           if (!isRideClaim(body)) return sendJson(response, 400, { error: "invalid_claim", message: `A Trip ID, an item category and a description of at most ${maxDescriptionChars} characters are required.` });
           return sendJson(response, 200, rideDemo.submitClaim({ tripId: body.tripId.trim().toUpperCase(), category: body.category, description: body.description.trim() }, new Date()));
         }
@@ -785,7 +680,7 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
           if (request.method === "GET") {
             const photo = rideDemo.getPhoto(tripId, phase);
             if (photo === null) return sendJson(response, 404, { error: "photo_not_found", message: "This photo has not been taken yet." });
-            const bytes = await fs.promises.readFile(getObjectPath(dataDir, photo.storageKey));
+            const bytes = await readObject(dataDir, photo.storageKey);
             response.writeHead(200, { "Content-Type": photo.contentType, "Content-Length": bytes.byteLength, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" });
             return response.end(bytes);
           }
@@ -814,13 +709,13 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
     }
 
     if (request.method === "GET" && requestUrl.pathname === "/v1/driver/demo-config") {
-      return sendJson(response, 200, { inbox: simulateUploads ? "persistent" : "mock" });
+      return sendJson(response, 200, { inbox: persistentInbox ? "persistent" : "mock" });
     }
-    if (simulateUploads && request.method === "GET" && requestUrl.pathname === "/v1/driver/alerts") {
+    if (persistentInbox && request.method === "GET" && requestUrl.pathname === "/v1/driver/alerts") {
       return sendJson(response, 200, { alerts: driverInbox.list() });
     }
     const persistentAlertMatch = requestUrl.pathname.match(/^\/v1\/driver\/alerts\/([^/]+)(?:\/(read|actions))?$/);
-    if (simulateUploads && persistentAlertMatch) {
+    if (persistentInbox && persistentAlertMatch) {
       const [, encodedAlertId, operation] = persistentAlertMatch;
       const alertId = decodeURIComponent(encodedAlertId);
       const alert = driverInbox.get(alertId);
@@ -831,10 +726,11 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
       }
       if (request.method === "POST" && operation === "actions") {
         /** @type {unknown} */ let body;
-        try { body = await readJsonBody(request); } catch (error) { return sendJson(response, 400, { error: "invalid_json", message: error instanceof Error ? error.message : "Invalid JSON." }); }
+        try { body = await readJsonBody(request); } catch (error) { return rejectBody(response, error, "invalid_json"); }
         if (!isDriverActionRequest(body)) return sendJson(response, 400, { error: "invalid_driver_action", message: "A supported driver action is required." });
         const completed = driverInbox.complete(alertId, body.action, new Date().toISOString());
         if (completed === null) return sendJson(response, 409, { error: "driver_action_not_available", message: "This alert has already been completed." });
+        recheckClaims(db, completed.caseId, new Date());
         return sendJson(response, 200, completed);
       }
     }
@@ -863,7 +759,7 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
       const alert = findAlert(alertId);
       if (alert === null) return sendJson(response, 404, { error: "alert_not_found", message: "No assigned mock alert exists for this ID." });
       /** @type {unknown} */ let body;
-      try { body = await readJsonBody(request); } catch (error) { return sendJson(response, 400, { error: "invalid_json", message: error instanceof Error ? error.message : "Request body must be valid JSON." }); }
+      try { body = await readJsonBody(request); } catch (error) { return rejectBody(response, error, "invalid_json"); }
       if (!isDriverActionRequest(body)) return sendJson(response, 400, { error: "invalid_driver_action", message: "A supported driver action is required." });
       const latestAlert = findAlert(alertId);
       if (latestAlert === null) return sendJson(response, 404, { error: "alert_not_found", message: "No assigned mock alert exists for this ID." });
@@ -894,7 +790,7 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
 
     if (request.method === "POST" && requestUrl.pathname === "/v1/mock/claims") {
       /** @type {unknown} */ let body;
-      try { body = await readMultipartBody(request); } catch (error) { return sendJson(response, 400, { error: "invalid_multipart", message: error instanceof Error ? error.message : "Request body must be valid Multipart." }); }
+      try { body = await readMultipartBody(request); } catch (error) { return rejectBody(response, error, "invalid_multipart"); }
       if (!isMultipartClaimRequest(body)) return sendJson(response, 400, { error: "invalid_claim", message: "A tripId, description, and language are required." });      
       if (body.image !== undefined && body.image !== null) {
         const imageError = validateUploadedImage(body.image);
@@ -931,7 +827,7 @@ if (require.main === module) {
   const server = http.createServer((request, response) => {
     // An unexpected error becomes a safe 500 instead of crashing the process and losing every request.
     Promise.resolve(handleRequest(request, response)).catch((error) => {
-      console.error(JSON.stringify({ message: "Unhandled request error", path: request.url, error: error instanceof Error ? error.message : String(error), causes: error instanceof AggregateError ? error.errors.map((cause) => cause instanceof Error ? cause.message : String(cause)) : [] }));
+      console.error(JSON.stringify({ message: "Unhandled request error", method: request.method, errorType: error instanceof Error ? error.name : "unknown" }));
       if (!response.headersSent) sendJson(response, 500, { error: "internal_error", message: "Something went wrong. Please try again." });
       else response.end();
     });
