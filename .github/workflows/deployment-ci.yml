@@ -1,0 +1,33 @@
+name: Deployment CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            api/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix api
+      - run: npm run test:web
+      - run: npm run typecheck:web
+      - run: npm run lint:web
+      - run: npm --prefix api run test:claims
+      - run: docker compose config --quiet
+      - run: docker build -t triptrace-ci-api api
+      - run: docker build -t triptrace-ci-web web
+      - run: bash -n deploy/aws/deploy-main.sh

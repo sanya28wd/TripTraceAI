@@ -1,0 +1,33 @@
+map $http_origin $triptrace_expected_origin {
+    "" "";
+    default https://$http_host;
+}
+
+server {
+    listen ${PORT};
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+    auth_basic "TripTrace synthetic demo";
+    auth_basic_user_file /etc/nginx/triptrace.htpasswd;
+
+    location = /health {
+        auth_basic off;
+        proxy_set_header Host api;
+        proxy_set_header Origin "";
+        proxy_pass http://${API_HOSTPORT};
+    }
+
+    location /v1/ {
+        if ($http_origin != $triptrace_expected_origin) { return 403; }
+        client_max_body_size 6m;
+        proxy_http_version 1.1;
+        proxy_request_buffering off;
+        proxy_set_header Host api;
+        proxy_set_header Origin "";
+        proxy_set_header Authorization "";
+        proxy_pass http://${API_HOSTPORT};
+    }
+
+    include /etc/nginx/triptrace-routes.conf;
+}

@@ -8,6 +8,7 @@ const { openDatabase } = require("./db");
 const { createTrip, getTrip } = require("./trips-repo");
 const { caseSourceTypes, createCase, getCase, getCaseTimeline, isCaseSourceType, TripNotFoundError } = require("./cases-repo");
 const { bytesMatchContentType, CaseNotFoundError, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, readServableImage, saveCaseImage } = require("./images-repo");
+const { listEvidenceResults } = require("./evidence-results");
 const { describeEvidence } = require("./evidence-describer");
 const { maxClaimChars, parseClaim } = require("./claim-parser");
 const { createCaseModels } = require("./case-models");
@@ -458,6 +459,10 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
     }
     if (await handleMatching(request, response, requestUrl)) return;
     if (request.method === "GET" && requestUrl.pathname === "/health") return sendJson(response, 200, { status: "ok" });
+
+    if (request.method === "GET" && requestUrl.pathname === "/v1/evidence-results") {
+      return sendJson(response, 200, { results: listEvidenceResults(db) });
+    }
 
     if (request.method === "POST" && requestUrl.pathname === "/v1/trips") {
       return sendJson(response, 201, createTrip(db, new Date()));

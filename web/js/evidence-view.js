@@ -143,6 +143,7 @@
       uploadedAt: record.uploadedAt,
       redactionSummary: describeMasks(record.redaction?.maskedRegions),
       modelVersion: record.detection?.modelVersion ?? null,
+      evidenceImage: record.evidenceImage ?? null,
       timeline: Array.isArray(record.auditTimeline) ? record.auditTimeline : [],
     };
     const redaction = record.redaction?.status;
@@ -195,6 +196,18 @@
       };
     }
 
+    if (detection === "simulated") {
+      const category = categoryLabel(record.detection.category);
+      if (category === null) return invalid(record, "item_outside_taxonomy");
+      return {
+        ...base, outcome: "item", tone: "info", chip: "Simulated detection", icon: "scan",
+        title: `${category} detected in the demo`,
+        explanation: "The simulator recorded an item for this approved demo image.",
+        nextStep: "Check the driver inbox for the recorded alert.",
+        items: [], pipeline: pipeline(["done", "done", "done", "done"]),
+      };
+    }
+
     if (detection === "pending" || detection === "not_run") {
       return {
         ...base,
@@ -202,9 +215,9 @@
         tone: "info",
         chip: "Detecting",
         icon: "scan",
-        title: "Detection in progress",
+        title: detection === "not_run" ? "Awaiting evidence analysis" : "Detection in progress",
         explanation: "Redaction passed. The detector hasn’t returned a result yet.",
-        nextStep: "No action needed. This updates when detection finishes.",
+        nextStep: "Refresh this page after evidence analysis finishes.",
         items: [],
         pipeline: pipeline(["done", "done", "active", "pending"]),
       };

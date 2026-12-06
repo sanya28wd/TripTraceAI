@@ -1,6 +1,6 @@
 "use strict";
 
-const { callStructured } = require("./llm-client");
+const { callEvidenceModel } = require("./llm-client");
 const { buildInputSchema, evidenceFieldNames, validateStrict } = require("./structured-schemas");
 const { categoryGuide, resolveSensitive, routingHint } = require("./vocabulary");
 
@@ -47,7 +47,7 @@ const failed = (reason) => ({ status: "failed", reason });
  * @param {CallStructured} [call] injectable for tests
  * @returns {Promise<{status: "ok", evidence: EvidenceDescription, routingHint: string, promptVersion: string, model: string} | {status: "failed", reason: string}>}
  */
-const describeEvidence = async ({ bytes, contentType }, call = callStructured) => {
+const describeEvidence = async ({ bytes, contentType }, call = callEvidenceModel) => {
   if (!allowedTypes.has(contentType)) return failed("unsupported_image_type");
   if (bytes.byteLength === 0) return failed("empty_image");
 

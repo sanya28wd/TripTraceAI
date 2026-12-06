@@ -28,7 +28,8 @@ const isObject = (value) => typeof value === "object" && value !== null && !Arra
 
 /** @type {RedactImage} */
 const redactImage = async ({ bytes, contentType }) => {
-  const baseUrl = process.env.REDACTION_URL ?? "http://privacy:8100";
+  const hostPort = process.env.REDACTION_HOSTPORT;
+  const baseUrl = process.env.REDACTION_URL ?? (hostPort ? `http://${hostPort}` : "http://privacy:8100");
   const timeoutMs = Number(process.env.REDACTION_TIMEOUT_MS ?? 20000);
   let response;
   try {
