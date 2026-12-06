@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#040605">
+    <title>Claim your item — TripTrace AI</title>
+    <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/base.css">
+    <link rel="stylesheet" href="/css/components.css">
+    <link rel="stylesheet" href="/css/motion.css">
+    <link rel="stylesheet" href="/css/pages/passenger.css">
+    <link rel="stylesheet" href="/css/pages/ride.css">
+    <link rel="stylesheet" href="/css/pages/claim.css">
+    <script src="/js/ui.js" defer></script>
+    <script src="/js/claim.js" defer></script>
+  </head>
+  <body class="passenger-page" data-aurora="calm">
+    <header data-topbar data-active="claim"></header>
+    <main class="container passenger-layout page-enter">
+      <section class="passenger-intro" aria-labelledby="intro-title">
+        <h1 id="intro-title" class="intro-title"><span data-copy="intro"></span> <span class="accent-italic" data-copy="introEmphasis"></span></h1>
+        <p class="lede" data-copy="introBody"></p>
+        <div class="callout callout--neutral">
+          <i data-icon="info"></i>
+          <p data-copy="demoNotice"></p>
+        </div>
+        <div class="field">
+          <label for="language" data-copy="language"></label>
+          <select id="language" class="input">
+            <option value="en" lang="en">English</option>
+            <option value="ar" lang="ar">العربية</option>
+          </select>
+        </div>
+      </section>
+
+      <div class="passenger-workspace">
+        <section class="glass card-pad step-card" id="pick-step" aria-labelledby="pick-heading">
+          <h2 id="pick-heading" data-copy="pickHeading"></h2>
+          <p class="card-copy" data-copy="pickBody"></p>
+          <div class="claim-scenarios" id="scenario-list" role="list"></div>
+          <p class="form-error" id="pick-error" role="alert"></p>
+        </section>
+
+        <section class="glass card-pad step-card response-card" id="chat-step" aria-labelledby="chat-heading" tabindex="-1" hidden>
+          <h2 id="chat-heading"></h2>
+          <details class="presenter-view" id="presenter-view">
+            <summary data-copy="presenter"></summary>
+            <p class="hint" data-copy="presenterHint"></p>
+            <img id="presenter-photo" alt="" loading="lazy">
+          </details>
+          <ol id="conversation" class="conversation" role="log" aria-live="polite" aria-labelledby="chat-heading"></ol>
+          <div class="callout callout--ok" id="confirmed-box" hidden>
+            <i data-icon="check"></i>
+            <div><strong data-copy="confirmedTitle"></strong><p><span data-copy="pickupLabel"></span> <bdi class="pickup-code mono" id="pickup-code" dir="ltr"></bdi></p></div>
+          </div>
+          <div class="callout callout--warn" id="ended-box" hidden>
+            <i data-icon="users"></i>
+            <p data-copy="endedNote"></p>
+          </div>
+          <form id="message-form">
+            <div class="field">
+              <label for="message" data-copy="messageLabel"></label>
+              <textarea class="textarea" id="message" name="message" dir="auto" maxlength="500" rows="2" required></textarea>
+              <p class="hint" id="answers-left"></p>
+            </div>
+            <button class="btn btn--primary" type="submit"><span data-copy="send"></span></button>
+            <p class="form-error" id="message-error" role="alert"></p>
+          </form>
+          <button class="btn" type="button" id="restart"><i data-icon="refresh"></i><span data-copy="restart"></span></button>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>
