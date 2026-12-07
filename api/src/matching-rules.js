@@ -4,7 +4,7 @@
 
 const { resolveSensitive } = require("./vocabulary");
 
-const rulesVersion = "match-rules-2026-12-05.1";
+const rulesVersion = "match-rules-2026-12-07.1";
 const weights = Object.freeze({ category: 0.5, colour: 0.25, seatAreaHint: 0.15, sizeHint: 0.1 });
 const thresholds = Object.freeze({ alertDriver: 0.75, plausible: 0.5, ambiguityMargin: 0.1, maxClarifications: 2 });
 
@@ -90,8 +90,8 @@ const decide = ({ claim, candidates, privacyBlocked, clarificationsAsked }) => {
 
   if (privacyBlocked) return manual("privacy_blocked");
   if (resolveSensitive(claim) || (best !== null && resolveSensitive(best.evidence))) return manual("sensitive_item");
-  if (best === null) return manual("claim_without_detection");
   if (claim.confidenceBand === "low" || claim.category === "other_unclassified") return clarify("unclear_claim");
+  if (best === null) return manual("claim_without_detection");
   if (best.conflictingFields.some((field) => field === "category" || field === "colour")) return manual("conflicting_details");
   if (best.status === "manual_review") return manual("evidence_under_review");
   if (best.competing) return manual("competing_claims");

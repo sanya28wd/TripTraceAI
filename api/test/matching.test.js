@@ -57,6 +57,8 @@ test("strong match alerts the driver, then matches once secured; ownership is ne
   assert.equal(result.action, "alert_driver");
   assert.equal(result.score, 1);
   assert.equal(result.driverAlert, "created");
+  assert.equal(service.passengerResult(result).driverCheckPending, true);
+  assert.equal(service.passengerResult(service.runMatch(db, claimId)).driverCheckPending, true);
   assert.equal(status(itemId), "driver_alerted");
   assert.equal(status(claimId), "claim_submitted");
   act("secure");
@@ -89,6 +91,18 @@ test("uncertain claim asks a question, accepts an answer, and stops after two qu
   assert.equal(service.runMatch(db, claimId).action, "ask_clarification");
   parse(claimId, vague);
   assert.equal(service.runMatch(db, claimId).reason, "clarification_limit");
+  assert.equal(status(claimId), "manual_review");
+});
+
+test("a vague report on an empty trip asks what was lost before routing to review", (t) => {
+  const { db, addClaim, parse, status } = setup(t);
+  const claimId = addClaim({ category: "other_unclassified", colour: "unknown", confidenceBand: "low" });
+  const first = service.passengerResult(service.runMatch(db, claimId));
+  assert.equal(first.status, "clarification_needed");
+  assert.equal(first.clarificationQuestion, "What kind of item did you lose?");
+  assert.equal(first.driverCheckPending, false);
+  parse(claimId, { category: "bag", colour: "black" });
+  assert.equal(service.runMatch(db, claimId).reason, "claim_without_detection");
   assert.equal(status(claimId), "manual_review");
 });
 
@@ -181,7 +195,7 @@ test("HTTP: routes, validation and the passenger-safe block", async (t) => {
   };
   const matched = await call(`/v1/cases/${claimId}/match`, {});
   assert.equal(matched.code, 200);
-  assert.deepEqual(Object.keys(matched.body.passenger), ["caseId", "status", "clarificationQuestion"]);
+  assert.deepEqual(Object.keys(matched.body.passenger), ["caseId", "status", "driverCheckPending", "clarificationQuestion"]);
   assert.equal((await call("/v1/reviews")).body.reviews[0].manualReviewReason, "conflicting_details");
   assert.equal((await call(`/v1/cases/${claimId}/override`, { decision: "close_no_match" })).code, 400);
   assert.equal((await call(`/v1/cases/${claimId}/override`, { decision: "close_no_match", reason: "Not the same item at all.", actorId: "OPS-1" })).body.status, "closed");
