@@ -60,8 +60,9 @@ export function bindDecisionForm(reviewerId, submitDecision) {
     showValidation(action, "");
     showValidation(note, "");
     byId("decision-error").textContent = "";
-    form.hidden = reviewCase.status === "CLOSED";
+    form.hidden = ["CLOSED", "NEEDS_CLARIFICATION", "CANDIDATE_CONFIRMED"].includes(reviewCase.status);
     byId("decision-closed").hidden = !form.hidden;
+    byId("decision-closed").textContent = statuses[reviewCase.status].label;
     const acceptOption = action.querySelector('option[value="ACCEPT_CANDIDATE"]');
     if (acceptOption instanceof HTMLOptionElement) acceptOption.disabled = reviewCase.status === "CANDIDATE_CONFIRMED";
     syncGuard();
@@ -84,12 +85,12 @@ export function bindDecisionForm(reviewerId, submitDecision) {
     const selectedAction = action.value;
     const safeNote = note.value.trim();
     showValidation(action, isAction(selectedAction) ? "" : "Choose a reviewer action.");
-    showValidation(note, safeNote ? "" : "Enter a reviewer note.");
+    showValidation(note, safeNote.length >= 10 ? "" : "Enter at least 10 characters in the reviewer note.");
     if (!isAction(selectedAction)) {
       action.focus();
       return;
     }
-    if (!safeNote) {
+    if (safeNote.length < 10) {
       note.focus();
       return;
     }
@@ -110,9 +111,9 @@ export function bindDecisionForm(reviewerId, submitDecision) {
       });
       render(updated);
       feedback.textContent = `${actions[selectedAction].label} for ${updated.id}. ${statuses[updated.status].label}.`;
-    } catch {
+    } catch (error) {
       feedback.textContent = "";
-      byId("decision-error").textContent = "The decision could not be recorded. Try submitting it again.";
+      byId("decision-error").textContent = error instanceof Error ? error.message : "The decision could not be recorded.";
     } finally {
       pending = false;
       fieldset.disabled = false;

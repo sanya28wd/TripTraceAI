@@ -15,6 +15,7 @@ const { openDatabase } = require("../src/db");
 const { createTrip } = require("../src/trips-repo");
 const { createCase, getCase, listAuditEvents } = require("../src/cases-repo");
 const { getServableCrop } = require("../src/images-repo");
+const { listEvidenceResults } = require("../src/evidence-results");
 const { readObject } = require("../src/object-store");
 const { saveDetectionUpload } = require("../src/detection-upload");
 const { createModelDetection, DetectorUnavailableError } = require("../src/detection-provider");
@@ -82,6 +83,10 @@ test("high-confidence bag: the detector sees only redacted bytes, the driver get
   assert.ok(eventTypes(h.db, h.caseId).includes("driver_alerted"));
   assert.equal(image.caseId, h.caseId);
   assert.equal(h.objectFiles().length, 2);
+  const [result] = listEvidenceResults(h.db);
+  assert.equal(result.detection.status, "item", "the Results screen shows a trained-detector item, not a simulation");
+  assert.equal(result.detection.items[0].confidenceBand, "high");
+  assert.equal(result.detection.items[0].crop.url, item.imageUrl);
 });
 
 test("a sensitive item goes to operations review, never to the driver", async () => {

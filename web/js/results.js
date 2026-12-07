@@ -4,9 +4,6 @@
  * Results screen (Phase 4, Student A).
  * Renders the view models from evidence-view.js. All safety decisions live there.
  *
- * Data source: live records from GET /v1/evidence (detection uploads). When the API is
- * unreachable or has no detection results yet, the sample records in evidence-fixtures.js are
- * shown and the "Sample data" chip stays, so samples are never mistaken for live results.
  */
 
 const { buildResultView } = window.TT_EVIDENCE_VIEW;
@@ -17,20 +14,11 @@ let views = [];
 let selectedId = null;
 let filter = "all";
 
-const samples = () => structuredClone(window.TT_EVIDENCE_FIXTURES);
 const loadRecords = async () => {
-  let records;
-  try {
-    const response = await fetch("/v1/evidence", { headers: { Accept: "application/json" }, cache: "no-store" });
-    if (!response.ok) return samples();
-    ({ records } = await response.json());
-  } catch {
-    return samples();
-  }
-  if (!Array.isArray(records) || records.length === 0) return samples();
-  const chip = document.querySelector("#data-source");
-  if (chip !== null) chip.innerHTML = `${TT.icon("check")}Live data`;
-  return records;
+  const response = await fetch("/v1/evidence-results");
+  if (!response.ok) throw new Error(`Evidence results request failed (HTTP ${response.status}).`);
+  const payload = await response.json();
+  return payload.results;
 };
 
 const TONE_CHIP = { ok: "chip--ok", warn: "chip--warn", danger: "chip--danger", info: "chip--info", neutral: "" };
@@ -145,6 +133,7 @@ const renderDetail = (view) => {
         <p class="outcome-next"><b>Next step:</b> ${esc(view.nextStep)}</p>
       </div>
     </div>
+    ${view.evidenceImage && view.outcome !== "blocked" && view.outcome !== "invalid" && view.outcome !== "no_item" ? `<figure><img src="${esc(view.evidenceImage.url)}" alt="${esc(view.evidenceImage.alt)}" loading="lazy"></figure>` : ""}
     ${view.items.length > 0 ? `<div class="evidence-list">${view.items.map(renderItem).join("")}</div>` : ""}
     ${view.outcome === "no_item" || view.outcome === "blocked" ? `<div class="no-image">${TT.icon(view.outcome === "blocked" ? "shield-alert" : "image-off")}<span>${view.outcome === "blocked" ? "Nothing from this photo was stored or shown." : "No item, so there is no crop to show."}</span></div>` : ""}
     <dl class="meta-grid">
