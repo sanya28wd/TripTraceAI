@@ -35,6 +35,7 @@ services:
       - LLM_TIMEOUT_MS
       - OPENAI_API_KEY
       - OPENAI_MODEL
+      - CLAIM_OPENAI_MODEL
     volumes:
       - "api-data:/app/storage"
     depends_on:

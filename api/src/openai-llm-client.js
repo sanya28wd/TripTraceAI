@@ -4,10 +4,9 @@ const { Agent, Runner } = require("@openai/agents");
 
 const runner = new Runner({ tracingDisabled: true });
 
-/** @type {import("./llm-client").CallStructured} */
-const callOpenAI = async ({ system, content, toolName, inputSchema, maxTokens }) => {
+/** @param {import("./llm-client").StructuredRequest} request @param {string} model @returns {Promise<import("./llm-client").StructuredResult>} */
+const callOpenAI = async ({ system, content, toolName, inputSchema, maxTokens }, model) => {
   if (!process.env.OPENAI_API_KEY) return { status: "failed", reason: "llm_not_configured" };
-  const model = process.env.OPENAI_MODEL || "gpt-4.1-mini";
   const timeoutMs = Number(process.env.LLM_TIMEOUT_MS || 30000);
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 4294967295) {
     return { status: "failed", reason: "llm_not_configured" };
