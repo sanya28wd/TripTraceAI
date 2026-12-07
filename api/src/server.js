@@ -6,7 +6,7 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { openDatabase } = require("./db");
 const { createTrip, getTrip, listSampleTripIds } = require("./trips-repo");
-const { caseSourceTypes, createCase, getCase, getCaseTimeline, isCaseSourceType, TripNotFoundError } = require("./cases-repo");
+const { caseSourceTypes, createCase, getCase, getCaseTimeline, isCaseSourceType, listAuditEvents, TripNotFoundError } = require("./cases-repo");
 const { bytesMatchContentType, CaseNotFoundError, getServableCrop, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, readServableImage, saveCaseImage } = require("./images-repo");
 const { readObject } = require("./object-store");
 const { listEvidenceResults } = require("./evidence-results");
@@ -408,6 +408,14 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
   // The ride demo always uses the trained detector: the simulation has no before/after photos.
   const rideDemo = createRideDemo({ db, dataDir, driverId: demoDriver.driverId, vehicleId: demoVehicle.vehicleId, detect: detectRideItems });
   const caseModels = createCaseModels({ db, dataDir, describeEvidenceService, parseClaimService });
+  // Matching reads evidence_described, so a detected item gets its description once, in the
+  // background: the upload never waits on the model, and a failure is already audited as
+  // evidence_description_failed. No item (case closed) or a replayed upload: nothing to describe.
+  const describeDetectedImage = (/** @type {string} */ caseId, /** @type {string} */ imageId) => {
+    if (getCase(db, caseId)?.status === "closed") return;
+    if (listAuditEvents(db, caseId).some((event) => event.eventType === "evidence_described" && event.details?.input?.imageId === imageId)) return;
+    caseModels.describe(caseId, imageId).catch((error) => console.error(`Describing ${imageId} failed:`, error));
+  };
   const describeLimiter = createRateLimiter({
     limit: Number(process.env.DESCRIBE_RATE_LIMIT ?? 5),
     windowMs: 60_000,
@@ -545,11 +553,13 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
       try {
         const upload = { caseId, contentType, bytes };
         const now = new Date();
-        const image = simulateUploads && getCase(db, caseId)?.sourceType === "detection"
-          ? await saveDetectionUpload({
-            db, dataDir, provider: detectionProvider, driverId: demoDriver.driverId, vehicleId: demoVehicle.vehicleId, resolveApprovedCrop: resolveSimulatedCrop,
-          }, upload, now)
-          : await saveCaseImage(db, dataDir, upload, now);
+        if (!(simulateUploads && getCase(db, caseId)?.sourceType === "detection")) {
+          return sendJson(response, 201, await saveCaseImage(db, dataDir, upload, now));
+        }
+        const image = await saveDetectionUpload({
+          db, dataDir, provider: detectionProvider, driverId: demoDriver.driverId, vehicleId: demoVehicle.vehicleId, resolveApprovedCrop: resolveSimulatedCrop,
+        }, upload, now);
+        describeDetectedImage(caseId, image.imageId);
         return sendJson(response, 201, image);
       } catch (error) {
         if (error instanceof CaseNotFoundError) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
