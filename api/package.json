@@ -7,7 +7,7 @@
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
     "verify": "node scripts/verify-mock-api.js",
     "verify:real": "node --disable-warning=ExperimentalWarning scripts/verify-real-api.js",
-    "test:claims": "node --test test/prompt-injection.test.js test/conflicting-claims.test.js"
+    "test:claims": "node --test test/prompt-injection.test.js test/conflicting-claims.test.js test/ownership-chat.test.js"
   },
   "engines": {
     "node": ">=22"

@@ -1,7 +1,7 @@
 "use strict";
 
 const { randomInt, randomUUID } = require("node:crypto");
-const { callStructured } = require("./llm-client");
+const { callClaimModel } = require("./llm-client");
 
 /**
  * Ownership chat for the ride-demo scenarios: the model questions the passenger about an item the
@@ -219,7 +219,7 @@ const readJudgement = (data, found, message) => {
 /**
  * @param {{call?: import("./llm-client").CallStructured, now?: () => number, pickupCode?: () => string}} [options]
  */
-const createOwnershipChat = ({ call = callStructured, now = Date.now, pickupCode = () => String(randomInt(1000, 10000)) } = {}) => {
+const createOwnershipChat = ({ call = callClaimModel, now = Date.now, pickupCode = () => String(randomInt(1000, 10000)) } = {}) => {
   /** @type {Map<string, Session>} */
   const sessions = new Map();
 
