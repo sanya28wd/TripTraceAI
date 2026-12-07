@@ -16,7 +16,7 @@ const { categoryGuide, colours, resolveSensitive, routingHint } = require("./voc
  * @property {string} confidenceBand
  */
 
-const promptVersion = "evidence-describe-2026-12-06.2";
+const promptVersion = "evidence-describe-2026-12-07.1";
 const toolName = "record_evidence";
 const allowedTypes = new Set(["image/jpeg", "image/png"]);
 
@@ -53,7 +53,7 @@ ${Object.entries(categoryGuide).map(([id, hint]) => `  - ${id}: ${hint}`).join("
   - floor: on the cabin floor or footwell
   - seatback_pocket: inside or protruding from a front-seat back pocket
   - unknown: if no item is visible, the position is unclear or cropped out, or the item is outside the listed areas
-- sensitive: true if the item could hold personal data or is a phone, wallet, passport/ID, card, medication, document, or jewellery/valuable; otherwise false.
+- sensitive: true only if the item itself is a phone, wallet, card, passport/ID, medication, document, or jewellery/valuable, or one of these is visible on or in it. A bag, backpack, clothing, umbrella, keys, or charger on its own is not sensitive just because it could hold something.
 - confidenceBand:
   - high: the item is clearly visible and its category, colour, and location are unambiguous, or the inspected areas are clearly visible and empty
   - medium: the item is identifiable but colour or location is uncertain, or the visible areas appear empty with some coverage gaps
