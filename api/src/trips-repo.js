@@ -29,4 +29,12 @@ const getTrip = (db, tripId) => {
   return { tripId: String(row.trip_id), createdAt: String(row.created_at) };
 };
 
-module.exports = { createTrip, getTrip, tripExists };
+/** Lists seeded Trip IDs for the passenger lookup without exposing case or evidence fields.
+ * @param {DatabaseSync} db @returns {string[]} */
+const listSampleTripIds = (db) => db.prepare(`
+  SELECT DISTINCT trip_id FROM cases
+  WHERE case_id GLOB 'CASE-SAMPLE-[0-9][0-9][0-9]' AND source_type = 'detection'
+  ORDER BY trip_id
+`).all().map((row) => String(row.trip_id));
+
+module.exports = { createTrip, getTrip, listSampleTripIds, tripExists };

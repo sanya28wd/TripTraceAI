@@ -1,0 +1,272 @@
+[
+  {
+    "tripId": "TRIP-20261207-SMP2",
+    "caseId": "CASE-SAMPLE-001",
+    "file": "black-backpack.jpg",
+    "sha256": "1396f3653abbaa14a631fffb6d9660d98c02962c6232ccc32b7c872d345d81c2",
+    "evidence": {
+      "category": "bag",
+      "colour": "black",
+      "sizeHint": "medium",
+      "seatAreaHint": "right_seat",
+      "sensitive": false,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMP3",
+    "caseId": "CASE-SAMPLE-002",
+    "file": "brown-wallet.jpg",
+    "sha256": "b732be24525074f3c0a8148901e51ab9df4adaf459d672f60212761b0f3373e9",
+    "evidence": {
+      "category": "wallet",
+      "colour": "brown",
+      "sizeHint": "small",
+      "seatAreaHint": "right_seat",
+      "sensitive": true,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMP4",
+    "caseId": "CASE-SAMPLE-003",
+    "file": "black-phone.jpg",
+    "sha256": "8478186cdec486adaa9e476f9b89253782371e123be1289e83a3f06564470442",
+    "evidence": {
+      "category": "phone",
+      "colour": "black",
+      "sizeHint": "small",
+      "seatAreaHint": "right_seat",
+      "sensitive": true,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMP5",
+    "caseId": "CASE-SAMPLE-004",
+    "file": "grey-keys.jpg",
+    "sha256": "35a46409927e129b5d6982799e2c93b4de8bc6ce43149c953dfb39c3281abb7a",
+    "evidence": {
+      "category": "keys",
+      "colour": "grey",
+      "sizeHint": "small",
+      "seatAreaHint": "right_seat",
+      "sensitive": false,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMP6",
+    "caseId": "CASE-SAMPLE-005",
+    "file": "red-umbrella.jpg",
+    "sha256": "1eaa12d393bf6c296ae533c7f3193970e1e500ec11e0390809812c44d3d9ff97",
+    "evidence": {
+      "category": "clothing_accessory",
+      "colour": "red",
+      "sizeHint": "medium",
+      "seatAreaHint": "right_seat",
+      "sensitive": false,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMP7",
+    "caseId": "CASE-SAMPLE-006",
+    "file": "blue-denim-jacket.jpg",
+    "sha256": "a8488dafddd40784efa2c9665a44b8863fbc3998d4dd83f5be3c6ff09403f94e",
+    "evidence": {
+      "category": "clothing_accessory",
+      "colour": "blue",
+      "sizeHint": "large",
+      "seatAreaHint": "right_seat",
+      "sensitive": false,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMP8",
+    "caseId": "CASE-SAMPLE-007",
+    "file": "white-earbuds.jpg",
+    "sha256": "2433a15ba4e184a716992da5d354f4f9c6214ad0821dccb12232619dafe7afc3",
+    "evidence": {
+      "category": "electronics_small",
+      "colour": "white",
+      "sizeHint": "small",
+      "seatAreaHint": "right_seat",
+      "sensitive": false,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMP9",
+    "caseId": "CASE-SAMPLE-008",
+    "file": "yellow-toy-truck.jpg",
+    "sha256": "212a09131e2adc662e08a55bf4a47e8dd392ec0979decfb05c0f27d73c74afef",
+    "evidence": {
+      "category": "toy_or_child_item",
+      "colour": "yellow",
+      "sizeHint": "medium",
+      "seatAreaHint": "right_seat",
+      "sensitive": false,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMPA",
+    "caseId": "CASE-SAMPLE-009",
+    "file": "green-toy-dinosaur.jpg",
+    "sha256": "ff7cc030c47b61fbea0dac039b73ed500d0d44b9ac98f2f89c7f52774650b5b8",
+    "evidence": {
+      "category": "toy_or_child_item",
+      "colour": "green",
+      "sizeHint": "small",
+      "seatAreaHint": "right_seat",
+      "sensitive": false,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMPB",
+    "caseId": "CASE-SAMPLE-010",
+    "file": "blue-tote.jpg",
+    "sha256": "746be9505ba23d13238c0b01831b5242e048ee3cc44f2cf918d951ccb5aa6543",
+    "evidence": {
+      "category": "bag",
+      "colour": "blue",
+      "sizeHint": "medium",
+      "seatAreaHint": "right_seat",
+      "sensitive": false,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMPC",
+    "caseId": "CASE-SAMPLE-011",
+    "file": "grey-camera.jpg",
+    "sha256": "628fef4f5c28bee1ab1e718ab2e5394874040ef3ee29fba010d2248862f686db",
+    "evidence": {
+      "category": "electronics_large",
+      "colour": "grey",
+      "sizeHint": "small",
+      "seatAreaHint": "right_seat",
+      "sensitive": true,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMPD",
+    "caseId": "CASE-SAMPLE-012",
+    "file": "grey-laptop.jpg",
+    "sha256": "a9fc277a62c62a78a7506d4bbfaed9746be75ea2be7379b0b51ae16f25320dc8",
+    "evidence": {
+      "category": "electronics_large",
+      "colour": "grey",
+      "sizeHint": "medium",
+      "seatAreaHint": "right_seat",
+      "sensitive": true,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMPE",
+    "caseId": "CASE-SAMPLE-013",
+    "file": "white-scarf.jpg",
+    "sha256": "795d42ec37b03049a3b06ff5de96ab9f422f147888ace7caafa779bda2ac275c",
+    "evidence": {
+      "category": "clothing_accessory",
+      "colour": "white",
+      "sizeHint": "medium",
+      "seatAreaHint": "right_seat",
+      "sensitive": false,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMPF",
+    "caseId": "CASE-SAMPLE-014",
+    "file": "yellow-pill-bottle.jpg",
+    "sha256": "c8b613f6a32596530c2c24ac6cd840513877fe51253661c303df833325431148",
+    "evidence": {
+      "category": "medication",
+      "colour": "yellow",
+      "sizeHint": "small",
+      "seatAreaHint": "right_seat",
+      "sensitive": true,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMPG",
+    "caseId": "CASE-SAMPLE-015",
+    "file": "red-glasses.jpg",
+    "sha256": "21fd65cd9b261914f25a0b9fdeea10b0abd7ea8558171a80388bb0b497b497c6",
+    "evidence": {
+      "category": "clothing_accessory",
+      "colour": "red",
+      "sizeHint": "small",
+      "seatAreaHint": "right_seat",
+      "sensitive": false,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMPH",
+    "caseId": "CASE-SAMPLE-016",
+    "file": "green-raincoat.jpg",
+    "sha256": "984f28a9b54d874d9981c4e0b4fed5c55d2b323b6af1a79117dac789180a1a1f",
+    "evidence": {
+      "category": "clothing_accessory",
+      "colour": "green",
+      "sizeHint": "medium",
+      "seatAreaHint": "right_seat",
+      "sensitive": false,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMPJ",
+    "caseId": "CASE-SAMPLE-017",
+    "file": "brown-teddy-bear.jpg",
+    "sha256": "7f256dade7eff98053e7039839be92d8443dcdb28a559b1d4c62affbf99a1f5a",
+    "evidence": {
+      "category": "toy_or_child_item",
+      "colour": "brown",
+      "sizeHint": "small",
+      "seatAreaHint": "right_seat",
+      "sensitive": false,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  },
+  {
+    "tripId": "TRIP-20261207-SMPK",
+    "caseId": "CASE-SAMPLE-018",
+    "file": "black-headphones.jpg",
+    "sha256": "c451f09518b1fa527140d5d050ead7aee493ed9abd3941ed1ebdfdb1fba39d67",
+    "evidence": {
+      "category": "electronics_small",
+      "colour": "black",
+      "sizeHint": "medium",
+      "seatAreaHint": "right_seat",
+      "sensitive": false,
+      "noItem": false,
+      "confidenceBand": "high"
+    }
+  }
+]

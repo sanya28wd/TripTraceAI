@@ -67,6 +67,8 @@ const HISTORY = {
   driver_alerted: { label: "Driver notified", icon: "bell", tone: "is-ok" },
   item_secured: { label: "Item secured", icon: "shield-check", tone: "is-ok" },
   manual_review_requested: { label: "Operations review requested", icon: "users", tone: "is-warn" },
+  mock_clarification_requested: { label: "More detail requested", icon: "help", tone: "is-warn" },
+  clarification_submitted: { label: "You answered our question", icon: "file", tone: "is-ok" },
 };
 
 /** @param {object} result @param {string} language @returns {void} */
@@ -74,13 +76,19 @@ const showResult = (result, language) => {
   const heading = statusHeading(result.status, result.responseType);
   document.querySelector("#status-heading").textContent = heading;
   const message = document.querySelector("#status-message");
-  message.textContent = result.safePassengerMessage;
+  const inReview = result.status === "manual_review" || result.responseType === "manual_review";
+  message.textContent = inReview
+    ? (language === "ar"
+        ? "يراجع أحد مختصّي العمليات بلاغك. لا يلزمك إرسال أي معلومات إضافية الآن."
+        : "An operations specialist is reviewing your report. You don’t need to send anything else right now.")
+    : result.safePassengerMessage;
   message.lang = language;
   message.dir = language === "ar" ? "rtl" : "ltr";
   const clarification = document.querySelector("#clarification");
   clarification.hidden = result.responseType !== "clarification";
+  clarification.reset();
+  document.querySelector("#reply-error").textContent = "";
   document.querySelector("#clarification-question").textContent = result.clarificationQuestion ?? "";
-  document.querySelector("#review-note").hidden = result.responseType !== "manual_review";
   const reference = document.querySelector("#case-reference");
   reference.textContent = result.caseId ?? "";
   document.querySelector("#passenger-summary").hidden = !result.caseId;
@@ -246,6 +254,48 @@ claimForm.addEventListener("submit", async (event) => {
   } catch (error) {
     console.warn("Passenger claim submission failed", { tripId: currentTrip.tripId, error });
     if (selectedTrip === currentTrip) roleScreen.showNotice("error", "Report couldn’t be submitted", "Your description is still here. Try again.");
+  } finally {
+    setBusy(button, null);
+  }
+});
+
+document.querySelector("#clarification").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (selectedTrip === null) {
+    throw new Error("Choose a trip before answering its question.");
+  }
+  const currentTrip = selectedTrip;
+  const form = event.currentTarget;
+  const button = form.querySelector("button[type=submit]");
+  const error = document.querySelector("#reply-error");
+  const reply = String(new FormData(form).get("reply")).trim();
+  if (reply === "") {
+    error.textContent = "Please type an answer before sending.";
+    return;
+  }
+  if (button.disabled) return;
+  setBusy(button, "Sending…");
+  error.textContent = "";
+  try {
+    const response = await fetch(`/v1/mock/cases/${encodeURIComponent(currentTrip.tripId)}/clarification`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reply }),
+    });
+    const result = await response.json();
+    if (selectedTrip !== currentTrip) return;
+    if (!response.ok) {
+      console.warn("Passenger clarification rejected", { tripId: currentTrip.tripId, status: response.status, result });
+      error.textContent = response.status === 409
+        ? "This question has already been answered. Check the latest status."
+        : "Your answer couldn’t be sent. Try again.";
+      return;
+    }
+    showResult(result, currentTrip.language);
+    TT.toast("Thanks, your answer was sent.", "check");
+  } catch (failure) {
+    console.warn("Passenger clarification failed", { tripId: currentTrip.tripId, error: failure });
+    if (selectedTrip === currentTrip) error.textContent = "Your answer couldn’t be sent. Try again.";
   } finally {
     setBusy(button, null);
   }

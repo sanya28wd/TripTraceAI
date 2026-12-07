@@ -10,7 +10,7 @@
  * @property {{language: Language, category: string, colour: string, sensitive: boolean, confidenceBand: "high" | "medium" | "low"}} claim
  * @property {"clarification" | "manual_review" | "continue"} routingHint
  */
-/** @typedef {{status: string, clarificationQuestion: string|null}} PassengerMatch */
+/** @typedef {{status: string, language: Language, clarificationQuestion: string|null, safePassengerMessage: string|null}} PassengerMatch */
 
 const copy = {
   en: {
@@ -37,11 +37,7 @@ const copy = {
     caseReference: "Case reference",
     passenger: "You",
     assistant: "TripTrace",
-    askItem: "What kind of item did you leave behind?",
-    askColour: "What colour was the item, if you remember?",
-    askDetail: "Can you clarify the type or colour of the item?",
-    received: "Your description has been recorded. This report does not confirm a match, ownership, or return.",
-    review: "A person needs to review this report. Keep the case reference. This report does not confirm a match, ownership, or return.",
+    introduction: "We know losing something can be stressful.",
     requestError: "We couldn’t process this message. Your text is still here. Please try again.",
     rateLimited: "Too many messages. Wait a minute and try again.",
     pending: "Please wait…",
@@ -70,11 +66,7 @@ const copy = {
     caseReference: "الرقم المرجعي للبلاغ",
     passenger: "أنت",
     assistant: "TripTrace",
-    askItem: "ما نوع الغرض الذي تركته؟",
-    askColour: "ما لون الغرض، إن كنت تتذكّره؟",
-    askDetail: "هل يمكنك توضيح نوع الغرض أو لونه؟",
-    received: "تم تسجيل وصفك. لا يؤكّد هذا البلاغ العثور على غرض مطابق أو ملكيته أو إعادته.",
-    review: "يحتاج هذا البلاغ إلى مراجعة بشرية. احتفظ بالرقم المرجعي. لا يؤكّد هذا البلاغ العثور على غرض مطابق أو ملكيته أو إعادته.",
+    introduction: "ندرك أن فقدان غرض قد يكون مزعجًا.",
     requestError: "تعذّرت معالجة رسالتك. لا يزال النص موجودًا. يرجى المحاولة مرة أخرى.",
     rateLimited: "أرسلت رسائل كثيرة. انتظر دقيقة ثم حاول مرة أخرى.",
     pending: "يرجى الانتظار…",
@@ -82,8 +74,7 @@ const copy = {
 };
 
 /** @typedef {keyof typeof copy.en} CopyKey */
-/** @typedef {"askItem" | "askColour" | "askDetail"} QuestionKey */
-/** @typedef {{tripId: string, caseId: string | null, description: string | null}} Conversation */
+/** @typedef {{tripId: string, caseId: string | null, hasReport: boolean}} Conversation */
 
 const tripForm = /** @type {HTMLFormElement} */ (document.querySelector("#trip-form"));
 const tripInput = /** @type {HTMLInputElement} */ (document.querySelector("#trip-id"));
@@ -169,7 +160,7 @@ const openTrip = ({ tripId }) => {
   tripInput.value = tripId;
   if (conversation?.tripId === tripId) return;
 
-  conversation = { tripId, caseId: null, description: null };
+  conversation = { tripId, caseId: null, hasReport: false };
   thread.replaceChildren();
   claimForm.reset();
   replyForm.reset();
@@ -179,6 +170,11 @@ const openTrip = ({ tripId }) => {
   replyForm.hidden = true;
   claimStep.hidden = false;
   descriptionInput.focus();
+};
+
+const loadSampleTripIds = async () => {
+  const { tripIds } = /** @type {{tripIds: string[]}} */ (await requestJson("/v1/trips/samples", { method: "GET" }));
+  document.querySelector("#sample-trip-ids")?.replaceChildren(...tripIds.map((tripId) => new Option(tripId, tripId)));
 };
 
 /** @param {Promise<unknown>} tripRequest @returns {Promise<void>} */
@@ -217,18 +213,19 @@ const showTurn = (text, result, match, followUp) => {
   if (!followUp && !languageChosen) renderLanguage(result.claim.language);
 
   const replyNeeded = match.status === "clarification_needed";
-  const nextMessage = match.status === "manual_review" ? "review" : "received";
+  const responseText = replyNeeded ? match.clarificationQuestion : match.safePassengerMessage;
+  if (!responseText) throw new Error("Passenger match response is missing its message.");
   const passengerTurn = appendTurn("passenger");
   passengerTurn.dir = "auto";
   if (!followUp) passengerTurn.lang = result.claim.language;
   passengerTurn.textContent = text;
   const assistantTurn = appendTurn("assistant");
+  thread.querySelector("#clarification-question")?.removeAttribute("id");
+  assistantTurn.lang = match.language;
+  assistantTurn.dir = match.language === "ar" ? "rtl" : "ltr";
+  assistantTurn.textContent = replyNeeded && !followUp ? `${copy[match.language].introduction} ${responseText}` : responseText;
   if (replyNeeded) {
     assistantTurn.id = "clarification-question";
-    assistantTurn.textContent = match.clarificationQuestion ?? copy[language].askDetail;
-  } else {
-    assistantTurn.dataset.copy = nextMessage;
-    assistantTurn.textContent = copy[language][nextMessage];
   }
 
   caseReference.textContent = result.caseId;
@@ -237,16 +234,13 @@ const showTurn = (text, result, match, followUp) => {
   replyForm.hidden = !replyNeeded;
   if (replyNeeded) {
     replyInput.value = "";
-    const remaining = 1000 - (conversation?.description?.length ?? 0);
-    replyInput.maxLength = followUp ? remaining - 1 : Math.floor((remaining - 2) / 2);
     replyInput.focus();
   }
   else statusStep.focus();
 };
 
 /**
- * Reuses the claim case on retry. The parser accepts a single description, so the reply is sent
- * with the original report as untrusted text. The combined length fits the API's 1,000-character limit.
+ * Reuses the claim case on retry. The API reads the prior structured claim from the case history.
  * @param {Conversation} current
  * @param {string} text
  * @returns {Promise<ParseResult>}
@@ -256,8 +250,7 @@ const parseMessage = async (current, text) => {
     ? /** @type {PassengerCase} */ (await postJson("/v1/cases", { tripId: current.tripId, sourceType: "passenger_claim" }))
     : { caseId: current.caseId };
   conversation = { ...current, caseId };
-  const description = current.description === null ? text : `${current.description}\n${text}`;
-  return /** @type {ParseResult} */ (await postJson(`/v1/cases/${encodeURIComponent(caseId)}/parse-claim`, { description }));
+  return /** @type {ParseResult} */ (await postJson(`/v1/cases/${encodeURIComponent(caseId)}/parse-claim`, { description: text }));
 };
 
 /** @param {HTMLFormElement} form @param {HTMLTextAreaElement} input @param {string} errorSelector @param {CopyKey} buttonLabel @returns {void} */
@@ -282,8 +275,8 @@ const wireMessageForm = (form, input, errorSelector, buttonLabel) => {
       const match = /** @type {PassengerMatch} */ (await requestJson(
         `/v1/cases/${encodeURIComponent(result.caseId)}/passenger-match`, { method: "POST" },
       ));
-      conversation = { ...current, caseId: result.caseId, description: current.description === null ? text : `${current.description}\n${text}` };
-      showTurn(text, result, match, current.description !== null);
+      showTurn(text, result, match, current.hasReport);
+      conversation = { ...current, caseId: result.caseId, hasReport: true };
     } catch (error) {
       console.warn("Passenger message request failed", { caseId: conversation?.caseId, error });
       setError(errorSelector, httpStatus(error) === 429 ? "rateLimited" : "requestError");
@@ -311,3 +304,4 @@ demoTrip.addEventListener("click", () => {
 wireMessageForm(claimForm, descriptionInput, "#claim-error", "sendClaim");
 wireMessageForm(replyForm, replyInput, "#reply-error", "sendReply");
 renderLanguage(language);
+void loadSampleTripIds().catch((error) => console.warn("Sample trip list request failed", { error }));

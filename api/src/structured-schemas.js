@@ -17,9 +17,11 @@ const fieldSchemas = Object.freeze({
   sensitive: { type: "boolean" },
   noItem: { type: "boolean" },
   confidenceBand: { type: "string", enum: [...confidenceBands] },
+  conflictField: { type: ["string", "null"], enum: ["category", "colour", "seatAreaHint", "sizeHint", null] },
 });
 
 const claimFieldNames = Object.freeze(["category", "colour", "sizeHint", "seatAreaHint", "language", "sensitive", "confidenceBand"]);
+const claimExtractionFields = Object.freeze([...claimFieldNames, "conflictField"]);
 const evidenceFieldNames = Object.freeze(["category", "colour", "sizeHint", "seatAreaHint", "sensitive", "noItem", "confidenceBand"]);
 
 /** @param {readonly string[]} names @returns {object} JSON Schema for a tool input */
@@ -52,4 +54,4 @@ const validateStrict = (names, value) => {
   return { ok: true, value: /** @type {Record<string, any>} */ (value) };
 };
 
-module.exports = { buildInputSchema, claimFieldNames, evidenceFieldNames, validateStrict };
+module.exports = { buildInputSchema, claimExtractionFields, claimFieldNames, evidenceFieldNames, validateStrict };

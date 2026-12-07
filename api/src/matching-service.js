@@ -5,7 +5,7 @@
 const { randomUUID } = require("node:crypto");
 const { withTransaction } = require("./db");
 const { appendAuditEvent, getCase, listAuditEvents } = require("./cases-repo");
-const { clarificationQuestion, decide, explain, rulesVersion, scoreMatch, thresholds, weights } = require("./matching-rules");
+const { clarificationHook, clarificationQuestion, decide, explain, renderClarification, rulesVersion, scoreMatch, thresholds, weights } = require("./matching-rules");
 
 // Alerts use the Phase 5 driver_alerts table from db.js. Keep these equal to demoDriver/demoVehicle in server.js.
 const driverId = "DRIVER-MOCK-001";
@@ -164,6 +164,8 @@ const runMatch = (db, claimCaseId, now = new Date()) => {
     const clarificationsAsked = events.filter((event) => event.eventType === "clarification_requested").length;
     const outcome = decide({ claim, candidates: [...perCase.values()], privacyBlocked: privacyBlocked && perCase.size === 0, clarificationsAsked });
     const { best } = outcome;
+    const followUpContext = { ...outcome, clarificationsAsked };
+    const followUp = outcome.action === "ask_clarification" ? clarificationHook(claim, followUpContext) : null;
 
     const details = {
       action: outcome.action,
@@ -177,7 +179,9 @@ const runMatch = (db, claimCaseId, now = new Date()) => {
       evidenceStatus: best?.status ?? null,
       evidenceIds: best ? { imageId: best.imageId, evidenceEventId: best.evidenceEventId, claimEventId: claimEvent.eventId } : { claimEventId: claimEvent.eventId },
       candidates: outcome.ranked.map(({ evidenceCaseId, imageId, score }) => ({ evidenceCaseId, imageId, score })),
-      clarificationQuestion: outcome.action === "ask_clarification" ? clarificationQuestion(claim, best, claim.language) : null,
+      language: claim.language,
+      followUp,
+      clarificationQuestion: followUp ? clarificationQuestion(claim, followUpContext, claim.language) : null,
       rules: { version: rulesVersion, weights, thresholds },
     };
 
@@ -198,7 +202,7 @@ const runMatch = (db, claimCaseId, now = new Date()) => {
         markMatched(db, claimCaseId, best.evidenceCaseId, "system", "Possible match with a secured item. Ownership is not confirmed.", { score: best.score }, occurredAt);
       }
     } else if (outcome.action === "ask_clarification") {
-      record(db, claimCaseId, { eventType: "clarification_requested", actorType: "system", status: "clarification_needed", note: details.explanation }, occurredAt);
+      record(db, claimCaseId, { eventType: "clarification_requested", actorType: "system", status: "clarification_needed", note: details.explanation, details: followUp }, occurredAt);
     } else {
       const review = { manualReviewReason: outcome.reason };
       record(db, claimCaseId, { eventType: "manual_review_requested", actorType: "system", status: "manual_review", note: details.explanation, details: review }, occurredAt);
@@ -313,10 +317,27 @@ const recheckClaims = (db, itemCaseId, now = new Date()) => {
 };
 
 /** Passenger-safe projection: no score, evidence or internal reason. */
-const passengerResult = (result) => ({
-  caseId: result.caseId,
-  status: result.status,
-  clarificationQuestion: result.status === "clarification_needed" ? result.clarificationQuestion : null,
-});
+const passengerMessages = {
+  en: {
+    manual_review: "We know losing something can be stressful. An operations specialist is reviewing your report. You don’t need to send anything else right now.",
+    received: "Thanks for describing what you left behind. We’ve recorded your report.",
+  },
+  ar: {
+    manual_review: "ندرك أن فقدان غرض قد يكون مزعجًا. يراجع أحد مختصّي العمليات بلاغك. لا يلزمك إرسال أي معلومات إضافية الآن.",
+    received: "شكرًا لوصف الغرض الذي تركته. سجّلنا بلاغك.",
+  },
+};
+
+const passengerResult = (result) => {
+  const language = result.language === "ar" ? "ar" : "en";
+  const needsReply = result.status === "clarification_needed";
+  return {
+    caseId: result.caseId,
+    status: result.status,
+    language,
+    clarificationQuestion: needsReply ? renderClarification(result.followUp, language) : null,
+    safePassengerMessage: needsReply ? null : passengerMessages[language][result.status === "manual_review" ? "manual_review" : "received"],
+  };
+};
 
 module.exports = { applyOverride, getMatch, listReviews, overrideDecisions, passengerResult, recheckClaims, runMatch, WorkflowError };

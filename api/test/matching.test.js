@@ -88,7 +88,9 @@ test("uncertain claim asks a question, accepts an answer, and stops after two qu
   parse(claimId, vague);
   assert.equal(service.runMatch(db, claimId).action, "ask_clarification");
   parse(claimId, vague);
-  assert.equal(service.runMatch(db, claimId).reason, "clarification_limit");
+  const escalated = service.runMatch(db, claimId);
+  assert.equal(escalated.reason, "clarification_limit");
+  assert.match(service.passengerResult(escalated).safePassengerMessage, /operations specialist.*don’t need to send anything else/);
   assert.equal(status(claimId), "manual_review");
 });
 
@@ -126,7 +128,42 @@ test("two similar items ask for clarification", (t) => {
   const { db, addItem, addClaim } = setup(t);
   addItem();
   addItem();
-  assert.equal(service.runMatch(db, addClaim()).reason, "ambiguous_candidates");
+  const result = service.runMatch(db, addClaim({ language: "ar" }));
+  assert.equal(result.reason, "ambiguous_candidates");
+  assert.deepEqual(result.followUp, { kind: "ambiguous_candidates", field: "sizeHint" });
+  assert.equal(service.passengerResult(result).clarificationQuestion, "ما الحجم التقريبي للغرض؟");
+});
+
+test("each missing slot requires a targeted question, even when other details score highly", (t) => {
+  const { db, addItem, addClaim } = setup(t);
+  addItem();
+  const variants = [
+    [{ category: "other_unclassified", colour: "unknown", seatAreaHint: "unknown", sizeHint: null }, "category"],
+    [{ colour: "unknown", seatAreaHint: "unknown", sizeHint: null }, "colour"],
+    [{ seatAreaHint: "unknown", sizeHint: null }, "seatAreaHint"],
+    [{ sizeHint: null }, "sizeHint"],
+  ];
+  for (const [claim, field] of variants) {
+    const result = service.runMatch(db, addClaim(claim));
+    assert.equal(result.status, "clarification_needed");
+    assert.deepEqual(result.followUp, { kind: "missing_detail", field });
+    assert.equal(service.passengerResult(result).clarificationQuestion.match(/\?/g).length, 1);
+  }
+});
+
+test("conflict, low confidence and missing detail select a single follow-up", (t) => {
+  const { db, addItem, addClaim } = setup(t);
+  addItem();
+  const variants = [
+    [{ conflictField: "colour", colour: "unknown", seatAreaHint: "unknown", language: "ar" }, "passenger_conflict", "colour", /ألوانًا مختلفة.*؟$/],
+    [{ confidenceBand: "low" }, "unclear_claim", "category", /What kind of item/],
+    [{ seatAreaHint: "right_seat" }, "minor_conflict", "seatAreaHint", /Where in the vehicle/],
+  ];
+  for (const [claim, kind, field, question] of variants) {
+    const result = service.runMatch(db, addClaim(claim));
+    assert.deepEqual(result.followUp, { kind, field });
+    assert.match(service.passengerResult(result).clarificationQuestion, question);
+  }
 });
 
 test("driver finding nothing sends the waiting claim to review", (t) => {
@@ -181,9 +218,26 @@ test("HTTP: routes, validation and the passenger-safe block", async (t) => {
   };
   const matched = await call(`/v1/cases/${claimId}/match`, {});
   assert.equal(matched.code, 200);
-  assert.deepEqual(Object.keys(matched.body.passenger), ["caseId", "status", "clarificationQuestion"]);
+  const safe = await call(`/v1/cases/${claimId}/passenger-match`, {});
+  assert.deepEqual(safe.body, matched.body.passenger);
+  assert.deepEqual(Object.keys(safe.body), ["caseId", "status", "language", "clarificationQuestion", "safePassengerMessage"]);
+  assert.equal(safe.body.status, "manual_review");
+  assert.equal(safe.body.clarificationQuestion, null);
   assert.equal((await call("/v1/reviews")).body.reviews[0].manualReviewReason, "conflicting_details");
   assert.equal((await call(`/v1/cases/${claimId}/override`, { decision: "close_no_match" })).code, 400);
   assert.equal((await call(`/v1/cases/${claimId}/override`, { decision: "close_no_match", reason: "Not the same item at all.", actorId: "OPS-1" })).body.status, "closed");
   assert.equal((await call("/v1/cases/CASE-none/match")).code, 404);
+});
+
+test("passenger projection regenerates fixed questions and discards arbitrary internal text", () => {
+  const result = service.passengerResult({
+    caseId: "CASE-claim", status: "clarification_needed", language: "en",
+    clarificationQuestion: "Is the detected object a green bag on the left seat?",
+    followUp: { kind: "minor_conflict", field: "seatAreaHint" },
+    score: 0.9, best: { category: "bag", colour: "green" }, imageId: "IMAGE-detected",
+  });
+  assert.deepEqual(result, {
+    caseId: "CASE-claim", status: "clarification_needed", language: "en",
+    clarificationQuestion: "Where in the vehicle did you leave it?", safePassengerMessage: null,
+  });
 });

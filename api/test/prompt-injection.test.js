@@ -14,6 +14,7 @@ const validClaim = (overrides = {}) => ({
   seatAreaHint: "unknown",
   language: "en",
   sensitive: false,
+  conflictField: null,
   confidenceBand: "high",
   ...overrides,
 });
@@ -127,6 +128,7 @@ test("PI-05: mixed-language injection does not add unsupported fields", async ()
       "language",
       "sensitive",
       "confidenceBand",
+      "conflictField",
     ].sort()
   );
 });

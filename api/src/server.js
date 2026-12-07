@@ -5,7 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { openDatabase } = require("./db");
-const { createTrip, getTrip } = require("./trips-repo");
+const { createTrip, getTrip, listSampleTripIds } = require("./trips-repo");
 const { caseSourceTypes, createCase, getCase, getCaseTimeline, isCaseSourceType, TripNotFoundError } = require("./cases-repo");
 const { bytesMatchContentType, CaseNotFoundError, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, readServableImage, saveCaseImage } = require("./images-repo");
 const { listEvidenceResults } = require("./evidence-results");
@@ -22,11 +22,14 @@ const { simulateDetection, UnsupportedFixtureError } = require("./detection-prov
 const { DetectionConflictError, saveDetectionUpload } = require("./detection-upload");
 
 const { InvalidBodyError, PayloadTooLargeError, readBinaryBody, readJsonBody, readMultipartBody } = require("./request-body");
+const { seedSampleCases } = require("../scripts/seed-sample-cases");
 
 const port = Number(process.env.PORT ?? 8000);
 const host = process.env.HOST ?? "127.0.0.1";
 const simulateUploads = process.env.TRIPTRACE_SIMULATED_DETECTION === "1";
-const persistentInbox = simulateUploads || process.env.TRIPTRACE_PERSISTENT_INBOX === "1";
+const seedSamplesOnStartup = process.env.SEED_SAMPLE_CASES === "1";
+const persistentInbox = simulateUploads || seedSamplesOnStartup || process.env.TRIPTRACE_PERSISTENT_INBOX === "1";
+const maxReplyChars = 500;
 const mockCasesPath = path.join(__dirname, "..", "mock-data", "cases.json");
 const dataDir = process.env.DATA_DIR ?? path.join(__dirname, "..", "storage");
 
@@ -441,6 +444,19 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
   /** @param {MockAlert} nextAlert @returns {void} */
   const replaceAlert = (nextAlert) => { alerts = alerts.map((alert) => alert.alertId === nextAlert.alertId ? nextAlert : alert); };
 
+  /** Alerts the driver when safe evidence exists, otherwise hands the case to operations. @param {MockCase} mockCase @param {string} occurredAt @returns {MockCase} */
+  const routeMockClaim = (mockCase, occurredAt) => {
+    if (!hasSafeDriverEvidence(mockCase)) {
+      const reviewedCase = routeCaseToOperations(mockCase, occurredAt, `EVENT-MOCK-${randomUUID()}`);
+      replaceCase(reviewedCase);
+      return reviewedCase;
+    }
+    const alertedCase = alertDriverAfterClaim(mockCase, occurredAt, `EVENT-MOCK-${randomUUID()}`);
+    replaceCase(alertedCase);
+    alerts = [...alerts, createDriverAlert(alertedCase, occurredAt)];
+    return alertedCase;
+  };
+
   const driverInbox = createDriverInbox(db, demoDriver.driverId);
   const handleMatching = createMatchingRoutes({ db });
 
@@ -466,6 +482,9 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
 
     if (request.method === "POST" && requestUrl.pathname === "/v1/trips") {
       return sendJson(response, 201, createTrip(db, new Date()));
+    }
+    if (request.method === "GET" && requestUrl.pathname === "/v1/trips/samples") {
+      return sendJson(response, 200, { tripIds: listSampleTripIds(db) });
     }
     const tripMatch = requestUrl.pathname.match(/^\/v1\/trips\/([^/]+)$/);
     if (request.method === "GET" && tripMatch) {
@@ -685,25 +704,44 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
       const mockCase = findCase(body.tripId);
       if (mockCase === null) return sendJson(response, 404, { error: "trip_not_found", safePassengerMessage: "We could not verify this request from the available information." });
       if (mockCase.status !== "detected") return sendJson(response, 200, passengerCaseView(mockCase));
+      return sendJson(response, 200, passengerCaseView(routeMockClaim(mockCase, new Date().toISOString())));
+    }
+
+    const replyMatch = requestUrl.pathname.match(/^\/v1\/mock\/cases\/([^/]+)\/clarification$/);
+    if (request.method === "POST" && replyMatch) {
+      if (!enforceRateLimit(claimLimiter, request, response, "mock-clarification")) return;
+      /** @type {unknown} */ let body;
+      try { body = await readJsonBody(request); } catch (error) { return rejectBody(response, error, "invalid_json"); }
+      const reply = typeof body === "object" && body !== null && "reply" in body && typeof body.reply === "string" ? body.reply.trim() : "";
+      if (reply === "" || reply.length > maxReplyChars) return sendJson(response, 400, { error: "invalid_reply", message: `A reply of 1 to ${maxReplyChars} characters is required.` });
+      const mockCase = findCase(decodeURIComponent(replyMatch[1]));
+      if (mockCase === null) return sendJson(response, 404, { error: "trip_not_found", safePassengerMessage: "We could not verify this request from the available information." });
+      if (mockCase.status !== "clarification_needed") return sendJson(response, 409, { error: "clarification_not_pending", message: "This case is not waiting for a reply." });
       const occurredAt = new Date().toISOString();
-      if (!hasSafeDriverEvidence(mockCase)) {
-        const reviewedCase = routeCaseToOperations(mockCase, occurredAt, `EVENT-MOCK-${randomUUID()}`);
-        replaceCase(reviewedCase);
-        return sendJson(response, 200, passengerCaseView(reviewedCase));
-      }
-      const alertedCase = alertDriverAfterClaim(mockCase, occurredAt, `EVENT-MOCK-${randomUUID()}`);
-      const alert = createDriverAlert(alertedCase, occurredAt);
-      replaceCase(alertedCase);
-      alerts = [...alerts, alert];
-      return sendJson(response, 200, passengerCaseView(alertedCase));
+      // ponytail: the mock path has no claim parser, so the reply text is not stored; the answer only moves the case on.
+      // The live flow (conversation.html) re-parses replies through /parse-claim and /passenger-match.
+      const answered = {
+        ...mockCase, status: "detected", responseType: "safe_status", clarificationQuestion: null,
+        auditTimeline: [...mockCase.auditTimeline, { eventId: `EVENT-MOCK-${randomUUID()}`, eventType: "clarification_submitted", occurredAt, actorType: "passenger", note: "Passenger answered the clarification question." }],
+      };
+      return sendJson(response, 200, passengerCaseView(routeMockClaim(answered, occurredAt)));
     }
 
     return sendJson(response, 404, { error: "not_found", message: "The requested endpoint does not exist." });
   };
 };
 
-if (require.main === module) {
-  const handleRequest = createRequestHandler({ db: openDatabase(dataDir), dataDir });
+const start = async () => {
+  const db = openDatabase(dataDir);
+  if (seedSamplesOnStartup) {
+    try {
+      console.log(JSON.stringify({ message: "Sample cases seeded", ...await seedSampleCases(db, dataDir) }));
+    } catch (error) {
+      db.close();
+      throw error;
+    }
+  }
+  const handleRequest = createRequestHandler({ db, dataDir });
   const server = http.createServer((request, response) => {
     // An unexpected error becomes a safe 500 instead of crashing the process and losing every request.
     Promise.resolve(handleRequest(request, response)).catch((error) => {
@@ -716,6 +754,13 @@ if (require.main === module) {
     const address = server.address();
     const listeningPort = typeof address === "object" && address !== null ? address.port : port;
     console.log(JSON.stringify({ message: "TripTrace API listening", port: listeningPort }));
+  });
+};
+
+if (require.main === module) {
+  start().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
   });
 } else {
   module.exports = {

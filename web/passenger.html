@@ -90,8 +90,18 @@
         <section class="role-panel role-card response-card" id="status-step" aria-labelledby="status-heading" aria-live="polite" tabindex="-1" hidden>
           <h2 id="status-heading"></h2>
           <div class="response-thread"><span class="thread-label"><i data-icon="sparkles"></i> TripTrace response</span><p id="status-message"></p></div>
-          <div class="response-thread question-thread" id="clarification" hidden><span class="thread-label"><i data-icon="help"></i> A question for you</span><p id="clarification-question"></p><small>This demo doesn’t accept a reply yet.</small></div>
-          <div class="callout callout--warn" id="review-note" hidden><i data-icon="users"></i><div><strong>A person is reviewing this</strong><p>Sensitive item reports are reviewed by a person. No item match or return is confirmed here.</p></div></div>
+          <form class="response-thread question-thread" id="clarification" hidden>
+            <span class="thread-label"><i data-icon="help"></i> A question for you</span>
+            <p id="clarification-question"></p>
+            <div class="field">
+              <label for="clarification-reply">Your answer</label>
+              <textarea class="textarea" id="clarification-reply" name="reply" dir="auto" maxlength="500" aria-describedby="clarification-question" required></textarea>
+            </div>
+            <p class="form-error" id="reply-error" role="alert"></p>
+            <div class="role-actions">
+              <button class="btn btn--primary" type="submit"><span>Send answer</span><i data-icon="arrow-right"></i></button>
+            </div>
+          </form>
           <dl class="role-summary" id="passenger-summary" hidden>
             <div><dt>Case reference</dt><dd class="mono" id="case-reference"></dd></div>
           </dl>
