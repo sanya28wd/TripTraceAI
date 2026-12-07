@@ -223,3 +223,19 @@ test("OC-19: a second correction is not accepted", async () => {
   await chat.reply(sessionId, "blue lenses");
   assert.equal((await chat.reply(sessionId, "sorry, dark round lenses")).payload.state, "asking");
 });
+
+// Every other test injects a scripted model, so this one guards the real default wiring.
+// It failed in production when llm-client stopped exporting the function the chat imported.
+test("the default model is the claim model: an unconfigured provider fails safely, not with a crash", async () => {
+  const saved = { CLAIM_LLM_PROVIDER: process.env.CLAIM_LLM_PROVIDER, LLM_PROVIDER: process.env.LLM_PROVIDER };
+  process.env.CLAIM_LLM_PROVIDER = "unconfigured-for-test";
+  try {
+    const chat = createOwnershipChat();
+    const { sessionId } = chat.start("large-item", "en");
+    assert.deepEqual(await chat.reply(sessionId, "A green backpack"), { status: "failed", reason: "llm_not_configured" });
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
