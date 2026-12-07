@@ -2,6 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": false,
   "trailingSlash": true,
+  "git": { "deploymentEnabled": false },
   "rewrites": [
     { "source": "/signin/", "destination": "/signin.html" },
     { "source": "/passenger/", "destination": "/passenger.html" },
