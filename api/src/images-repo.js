@@ -186,6 +186,16 @@ const saveCaseImage = (db, dataDir, upload, now, redact = redactImage) =>
   saveCaseImageTransaction(db, dataDir, upload, now, redact, () => {}, (stored) => stored.status === "detected");
 
 /**
+ * A detector crop is servable only while its source image is a redacted, servable image.
+ * @param {DatabaseSync} db @param {string} cropId @returns {{contentType: ImageContentType, storageKey: string}|null}
+ */
+const getServableCrop = (db, cropId) => {
+  const row = db.prepare(`SELECT c.storage_key FROM detection_crops c JOIN images i USING (image_id)
+    WHERE c.crop_id = ? AND i.redaction_status = 'passed'`).get(cropId);
+  return row === undefined ? null : { contentType: "image/jpeg", storageKey: String(row.storage_key) };
+};
+
+/**
  * The only way the API should look up an image to serve it: returns null unless redaction passed,
  * so legacy rows and anything unredacted can never reach a browser.
  * @param {DatabaseSync} db @param {string} imageId @returns {(StoredImage & {storageKey: string})|null}
@@ -231,6 +241,7 @@ const listCaseImages = (db, caseId) => db
 module.exports = {
   bytesMatchContentType,
   CaseNotFoundError,
+  getServableCrop,
   getServableImage,
   imageContentTypes,
   isImageContentType,

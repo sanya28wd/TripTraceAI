@@ -18,7 +18,7 @@
 | Outcome | Title | Explanation | Next step |
 | --- | --- | --- | --- |
 | Item found | "{Category} detected" | "A black bag was detected near the rear right seat. A redacted crop is ready for the driver alert." | The driver can be alerted with the redacted crop and seat hint. |
-| Low confidence | "Possible item — not confident" | "The detector may have found {item} near the {seat}, but its confidence is low. Low-confidence results never alert a driver on their own." | Ask the passenger a clarifying question, or review the case manually. |
+| Low confidence | "Possible item — not confident" | "The detector may have found {item} near the {seat}, but its confidence isn’t high. Results below high confidence never alert a driver on their own." | Ask the passenger a clarifying question, or review the case manually. |
 | Sensitive | "Sensitive item — {category}" | "…{Category} is a sensitive category, so a person always reviews it before any next step." | Operations reviews this case before a driver is contacted. |
 | No item | "No item found in this photo" | "The detector checked the redacted photo and didn’t find an item it recognises. We don’t guess, so no driver alert was sent." | Ask the passenger for another photo or a clearer description, or check with the driver. |
 | Privacy blocked | "Case blocked — privacy check failed" | "We couldn’t confirm that private details in this photo were masked, so the photo was discarded and detection didn’t run. Nothing from it was stored." | Ask for a new photo. |

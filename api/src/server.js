@@ -7,7 +7,8 @@ const { randomUUID } = require("node:crypto");
 const { openDatabase } = require("./db");
 const { createTrip, getTrip } = require("./trips-repo");
 const { caseSourceTypes, createCase, getCase, getCaseTimeline, isCaseSourceType, TripNotFoundError } = require("./cases-repo");
-const { bytesMatchContentType, CaseNotFoundError, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, readServableImage, saveCaseImage } = require("./images-repo");
+const { bytesMatchContentType, CaseNotFoundError, getServableCrop, isImageContentType, listCaseImages, maxImageBytes, PrivacyBlockedError, readServableImage, saveCaseImage } = require("./images-repo");
+const { readObject } = require("./object-store");
 const { listEvidenceResults } = require("./evidence-results");
 const { describeEvidence } = require("./evidence-describer");
 const { maxClaimChars, parseClaim } = require("./claim-parser");
@@ -15,17 +16,25 @@ const { createCaseModels } = require("./case-models");
 const { createRateLimiter } = require("./rate-limiter");
 const { driverActions, driverTransitions, outcomeMessages } = require("./driver-actions");
 const { createDriverInbox } = require("./driver-alerts-repo");
+const { getCaseEvidence, listEvidence } = require("./evidence-repo");
 const { createMatchingRoutes } = require("./matching-routes");
 const { recheckClaims } = require("./matching-service");
 
-const { simulateDetection, UnsupportedFixtureError } = require("./detection-provider");
+const { createModelDetection, DetectorUnavailableError, simulateDetection, UnsupportedFixtureError } = require("./detection-provider");
 const { DetectionConflictError, saveDetectionUpload } = require("./detection-upload");
+const { detectItems } = require("./detector-client");
+const { ChatError, createOwnershipChat } = require("./ownership-chat");
+const { createRideDemo, isRideClaim, maxDescriptionChars, RideNotFoundError, ridePhases, RideStepError } = require("./ride-demo");
 
 const { InvalidBodyError, PayloadTooLargeError, readBinaryBody, readJsonBody, readMultipartBody } = require("./request-body");
 
 const port = Number(process.env.PORT ?? 8000);
 const host = process.env.HOST ?? "127.0.0.1";
-const simulateUploads = process.env.TRIPTRACE_SIMULATED_DETECTION === "1";
+// Detection on detection-case uploads: the trained detector (TRIPTRACE_MODEL_DETECTION=1) or the
+// two-fixture simulation (TRIPTRACE_SIMULATED_DETECTION=1). The model wins if both are set.
+const modelUploads = process.env.TRIPTRACE_MODEL_DETECTION === "1";
+const simulateUploads = modelUploads || process.env.TRIPTRACE_SIMULATED_DETECTION === "1";
+const detectionProvider = modelUploads ? createModelDetection() : simulateDetection;
 const persistentInbox = simulateUploads || process.env.TRIPTRACE_PERSISTENT_INBOX === "1";
 const mockCasesPath = path.join(__dirname, "..", "mock-data", "cases.json");
 const dataDir = process.env.DATA_DIR ?? path.join(__dirname, "..", "storage");
@@ -392,7 +401,9 @@ const driverAlertView = (alert) => ({
 });
 
 /** @param {{db: import("node:sqlite").DatabaseSync, dataDir: string}} dependencies @returns {http.RequestListener} */
-const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeEvidence, parseClaimService = parseClaim }) => {
+const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeEvidence, parseClaimService = parseClaim, rideDemoEnabled = modelUploads, detectRideItems = detectItems }) => {
+  // The ride demo always uses the trained detector: the simulation has no before/after photos.
+  const rideDemo = createRideDemo({ db, dataDir, driverId: demoDriver.driverId, vehicleId: demoVehicle.vehicleId, detect: detectRideItems });
   const caseModels = createCaseModels({ db, dataDir, describeEvidenceService, parseClaimService });
   const describeLimiter = createRateLimiter({
     limit: Number(process.env.DESCRIBE_RATE_LIMIT ?? 5),
@@ -401,6 +412,12 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
 
   const claimLimiter = createRateLimiter({
     limit: Number(process.env.PARSE_CLAIM_RATE_LIMIT ?? 10),
+    windowMs: 60_000,
+  });
+
+  const ownershipChat = createOwnershipChat();
+  const chatLimiter = createRateLimiter({
+    limit: Number(process.env.OWNERSHIP_CHAT_RATE_LIMIT ?? 20),
     windowMs: 60_000,
   });
 
@@ -511,13 +528,16 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
         const now = new Date();
         const image = simulateUploads && getCase(db, caseId)?.sourceType === "detection"
           ? await saveDetectionUpload({
-            db, dataDir, provider: simulateDetection, driverId: demoDriver.driverId, vehicleId: demoVehicle.vehicleId, resolveApprovedCrop: resolveSimulatedCrop,
+            db, dataDir, provider: detectionProvider, driverId: demoDriver.driverId, vehicleId: demoVehicle.vehicleId, resolveApprovedCrop: resolveSimulatedCrop,
           }, upload, now)
           : await saveCaseImage(db, dataDir, upload, now);
         return sendJson(response, 201, image);
       } catch (error) {
         if (error instanceof CaseNotFoundError) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
         if (error instanceof UnsupportedFixtureError) return sendJson(response, 422, { error: "unsupported_demo_fixture", message: error.message });
+        if (error instanceof DetectorUnavailableError) {
+          return sendJson(response, 503, { error: "detection_unavailable", message: "Item detection is temporarily unavailable. No image was saved. Try the upload again." });
+        }
         if (error instanceof DetectionConflictError) return sendJson(response, 409, { error: "detection_conflict", message: error.message });
         if (error instanceof PrivacyBlockedError) {
           const message = simulateUploads && error.unavailable && getCase(db, caseId)?.status === "detected"
@@ -567,9 +587,15 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
     }
     const imageMatch = requestUrl.pathname.match(/^\/v1\/images\/([^/]+)$/);
     if (request.method === "GET" && imageMatch) {
-      const stored = await readServableImage(db, dataDir, decodeURIComponent(imageMatch[1]));
+      const id = decodeURIComponent(imageMatch[1]);
+      // Crops are served only while their source image is servable; both are checked against their type.
+      const crop = id.startsWith("CROP-") ? getServableCrop(db, id) : null;
+      const stored = crop !== null
+        ? { image: { contentType: crop.contentType }, bytes: await readObject(dataDir, crop.storageKey) }
+        : id.startsWith("CROP-") ? null : await readServableImage(db, dataDir, id);
       if (stored === null) return sendJson(response, 404, { error: "image_not_found", message: "No image exists for this ID." });
       const { image, bytes } = stored;
+      if (!bytesMatchContentType(bytes, image.contentType)) throw new Error("Stored crop does not match its recorded content type.");
       response.writeHead(200, {
         "Content-Type": image.contentType,
         "Content-Length": bytes.byteLength,
@@ -586,6 +612,105 @@ const createRequestHandler = ({ db, dataDir, describeEvidenceService = describeE
       if (storedCase === null) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
       // Images are included so the case-history screen needs one request, not two.
       return sendJson(response, 200, { ...storedCase, images: listCaseImages(db, storedCase.caseId) });
+    }
+
+    // Evidence records for the Results screen (docs/phase-4-evidence-contract.md). Operations
+    // views, like the timeline: passenger screens must not use them.
+    if (request.method === "GET" && requestUrl.pathname === "/v1/evidence") {
+      const limit = Math.min(Math.max(Number(requestUrl.searchParams.get("limit")) || 50, 1), 200);
+      return sendJson(response, 200, { records: listEvidence(db, limit) });
+    }
+    const evidenceMatch = requestUrl.pathname.match(/^\/v1\/cases\/([^/]+)\/evidence$/);
+    if (request.method === "GET" && evidenceMatch) {
+      const caseId = decodeURIComponent(evidenceMatch[1]);
+      if (getCase(db, caseId) === null) return sendJson(response, 404, { error: "case_not_found", message: "No case exists for this ID." });
+      const record = getCaseEvidence(db, caseId);
+      if (record === null) return sendJson(response, 404, { error: "evidence_not_found", message: "This case has no detection result yet." });
+      return sendJson(response, 200, record);
+    }
+
+    // Ownership chat: the model questions the passenger about a found ride-demo item and decides.
+    if (request.method === "POST" && requestUrl.pathname === "/v1/ownership-chats") {
+      const body = await readModelBody(request, response);
+      if (body === undefined) return;
+      if (typeof body !== "object" || body === null || typeof body.scenarioId !== "string") {
+        return sendJson(response, 400, { error: "invalid_chat_request", message: "A scenarioId is required." });
+      }
+      try {
+        return sendJson(response, 201, ownershipChat.start(body.scenarioId, body.language));
+      } catch (error) {
+        if (error instanceof ChatError) return sendJson(response, 404, { error: error.code, message: error.message });
+        throw error;
+      }
+    }
+    const chatMatch = requestUrl.pathname.match(/^\/v1\/ownership-chats\/([^/]+)\/messages$/);
+    if (request.method === "POST" && chatMatch) {
+      if (!enforceRateLimit(chatLimiter, request, response, "ownership-chat")) return;
+      const body = await readModelBody(request, response);
+      if (body === undefined) return;
+      if (typeof body !== "object" || body === null || typeof body.text !== "string") {
+        return sendJson(response, 400, { error: "invalid_message", message: "A text message is required." });
+      }
+      try {
+        const result = await ownershipChat.reply(decodeURIComponent(chatMatch[1]), body.text);
+        if (result.status === "ok") return sendJson(response, 200, result.payload);
+        const unavailable = ["llm_unavailable", "llm_not_configured"].includes(result.reason);
+        return sendJson(response, unavailable ? 503 : 502, { error: result.reason, message: "The assistant could not answer. Please send your message again." });
+      } catch (error) {
+        if (error instanceof ChatError) {
+          const status = { chat_not_found: 404, chat_finished: 409, invalid_message: 400 }[error.code] ?? 400;
+          return sendJson(response, status, { error: error.code, message: error.message });
+        }
+        throw error;
+      }
+    }
+
+    if (requestUrl.pathname.startsWith("/v1/rides")) {
+      if (!rideDemoEnabled) return sendJson(response, 503, { error: "ride_demo_unavailable", message: "The ride demo needs the trained detector (TRIPTRACE_MODEL_DETECTION=1)." });
+      const rideNotFound = () => sendJson(response, 404, { error: "trip_not_found", message: "No trip exists for this ID." });
+      try {
+        if (request.method === "POST" && requestUrl.pathname === "/v1/rides") return sendJson(response, 201, rideDemo.startRide(new Date()));
+        if (request.method === "POST" && requestUrl.pathname === "/v1/rides/claims") {
+          /** @type {unknown} */ let body;
+          try { body = await readJsonBody(request); } catch (error) { return rejectBody(response, error, "invalid_json"); }
+          if (!isRideClaim(body)) return sendJson(response, 400, { error: "invalid_claim", message: `A Trip ID, an item category and a description of at most ${maxDescriptionChars} characters are required.` });
+          return sendJson(response, 200, rideDemo.submitClaim({ tripId: body.tripId.trim().toUpperCase(), category: body.category, description: body.description.trim() }, new Date()));
+        }
+        const rideMatch = requestUrl.pathname.match(/^\/v1\/rides\/([^/]+)$/);
+        if (request.method === "GET" && rideMatch) return sendJson(response, 200, rideDemo.getRide(decodeURIComponent(rideMatch[1])));
+        const photoMatch = requestUrl.pathname.match(/^\/v1\/rides\/([^/]+)\/photos\/([^/]+)$/);
+        if (photoMatch && ridePhases.includes(photoMatch[2])) {
+          const tripId = decodeURIComponent(photoMatch[1]);
+          const phase = /** @type {import("./ride-demo").RidePhase} */ (photoMatch[2]);
+          if (request.method === "GET") {
+            const photo = rideDemo.getPhoto(tripId, phase);
+            if (photo === null) return sendJson(response, 404, { error: "photo_not_found", message: "This photo has not been taken yet." });
+            const bytes = await readObject(dataDir, photo.storageKey);
+            response.writeHead(200, { "Content-Type": photo.contentType, "Content-Length": bytes.byteLength, "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store" });
+            return response.end(bytes);
+          }
+          if (request.method === "POST") {
+            const contentType = (request.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+            if (!isImageContentType(contentType)) return sendJson(response, 415, { error: "unsupported_image_type", message: imageRejectedMessage });
+            /** @type {Buffer} */ let bytes;
+            try { bytes = await readBinaryBody(request, maxImageBytes); } catch (error) {
+              if (error instanceof PayloadTooLargeError) return sendJson(response, 413, { error: "image_too_large", message: imageRejectedMessage });
+              throw error;
+            }
+            if (bytes.byteLength === 0 || !bytesMatchContentType(bytes, contentType)) return sendJson(response, 415, { error: "unsupported_image_type", message: imageRejectedMessage });
+            return sendJson(response, 201, await rideDemo.takePhoto(tripId, phase, { bytes, contentType }, new Date()));
+          }
+        }
+      } catch (error) {
+        if (error instanceof RideNotFoundError) return rideNotFound();
+        if (error instanceof RideStepError) return sendJson(response, 409, { error: error.code, message: error.message });
+        if (error instanceof DetectorUnavailableError) return sendJson(response, 503, { error: "detection_unavailable", message: "Item detection is temporarily unavailable. No photo was saved. Try again." });
+        if (error instanceof PrivacyBlockedError) {
+          return sendJson(response, error.unavailable ? 503 : 422, { error: "privacy_check_failed", message: error.unavailable ? "Privacy redaction is unavailable, so the photo was not saved. Try again." : "This photo could not be safely redacted, so it was not saved. Retake it." });
+        }
+        throw error;
+      }
+      return sendJson(response, 404, { error: "not_found", message: "The requested endpoint does not exist." });
     }
 
     if (request.method === "GET" && requestUrl.pathname === "/v1/driver/demo-config") {

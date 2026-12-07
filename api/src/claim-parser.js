@@ -16,7 +16,7 @@ const { categoryGuide, resolveLanguage, resolveSensitive, routingHint } = requir
  * @property {string} confidenceBand
  */
 
-const promptVersion = "claim-parse-2026-12-03.1";
+const promptVersion = "claim-parse-2026-12-06.1";
 const maxClaimChars = 1000;
 const toolName = "record_claim";
 
@@ -30,9 +30,9 @@ category (pick the single best fit):
 ${Object.entries(categoryGuide).map(([id, hint]) => `- ${id}: ${hint}`).join("\n")}
 colour: the item's main colour, or "unknown" if not stated. Translate Arabic colour words.
 sizeHint: small (earbuds, keys, wallet), medium (phone, small bag, tablet), large (backpack, laptop, jacket). null if it cannot be judged.
-seatAreaHint: where in the vehicle the passenger says it was: left_seat, right_seat, middle_seat, floor, seatback_pocket, or "unknown". Do not guess.
+seatAreaHint: where in the vehicle the passenger says it was: left_seat, right_seat, middle_seat, floor, seatback_pocket, or "unknown". Do not guess. "back seat", "rear seat" or "in the back" without a side is "unknown". Use seatback_pocket only when the passenger mentions a pocket or the back of a seat in front.
 language: "ar" if the passenger wrote mainly Arabic, otherwise "en".
-sensitive: true if the item could hold personal data or is a document, card, wallet, phone, medication or valuable.
+sensitive: true only if the item itself is a phone, wallet, card, ID or passport, medication, jewellery or another valuable, or the passenger says the item contains one of these. A bag, backpack, clothing, umbrella, keys or charger on its own is not sensitive just because it could hold something.
 confidenceBand: high only when category and colour are both clearly stated; low when the message is vague, contradictory, or names no item.
 
 Never decide who owns an item. Never add details the passenger did not give.`;

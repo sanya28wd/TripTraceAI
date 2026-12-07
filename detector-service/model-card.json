@@ -1,0 +1,17 @@
+{
+  "modelVersion": "triptrace-rfdetr-small-runF-20261204@517857a578d9",
+  "architecture": "rfdetr-small",
+  "resolution": 704,
+  "checkpointSha256": "517857a578d99bd83d3c2d23f3c2843eb1f8e76df1d9b2d37e1d3800b0a27daa",
+  "trainingRun": "mix-real-reviewedv3-svironeg-20261204-01",
+  "classes": ["smartphone", "laptop", "suitcase", "wallet", "backpack", "clothing", "keys", "glasses", "handbag"],
+  "bands": { "high": 0.7, "medium": 0.5, "low": 0.3 },
+  "bandsChosenOn": "LeftInCAR validation (105 images): precision of detections matching a box of the same class at IoU 0.5 was 89% at score >= 0.7, 37-40% at 0.5-0.7, 18-20% at 0.3-0.5 and 14% at 0.2-0.3, so 0.3 is the reporting floor",
+  "bandPrecisionOnHoldout": { "high": 0.92, "medium": 0.44, "low": 0.25 },
+  "results": {
+    "leftincarValidation": { "images": 105, "map50_95": 68.4, "map50": 82.2 },
+    "leftincarFrozenHoldout": { "images": 155, "boxes": 557, "scoredOnce": "2026-12-05", "map50_95": 63.6, "map50": 75.7, "precisionAt0_5": 84.5, "recallAt0_5": 74.3, "recallAtReportingFloor": 78.3, "emptyImagesWithADetectionAt0_5": "0 of 12" },
+    "unseenVehicleLexusClassAgnostic": { "images": 500, "map50_95": 53.5, "falseAlarmsAt0_5": 1 }
+  },
+  "licences": { "LeftInCAR": "CC BY 4.0", "SVIRO negatives used in training": "CC BY-NC-SA 4.0 (non-commercial)" }
+}
