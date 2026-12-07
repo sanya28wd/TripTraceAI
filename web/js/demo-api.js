@@ -168,12 +168,8 @@
       return c === null ? notFoundTrip() : json(200, passengerCaseView(c));
     }
 
-    if (isClaim) {
-      const tripId = init.body.get("tripId");
-      const c = findCase(tripId);
-      if (c === null) return notFoundTrip();
-      if (c.status !== "detected") return json(200, passengerCaseView(c));
-      const now = new Date().toISOString();
+    // Same routing as the server's routeMockClaim: alert the driver if safe evidence exists, else operations.
+    const routeClaim = (c, now) => {
       if (!hasSafeDriverEvidence(c)) {
         const reviewed = { ...c, status: "manual_review", updatedAt: now, manualReviewReason: "driver_alert_evidence_unavailable", auditTimeline: [...c.auditTimeline, { eventId: `EVENT-DEMO-${uuid()}`, eventType: "manual_review_requested", occurredAt: now, actorType: "system", status: "manual_review", note: "Driver alert was not created because safe item evidence is unavailable." }] };
         putCase(reviewed);
@@ -194,6 +190,26 @@
       putCase(alerted);
       save(state);
       return json(200, passengerCaseView(alerted));
+    };
+
+    if (isClaim) {
+      const c = findCase(init.body.get("tripId"));
+      if (c === null) return notFoundTrip();
+      if (c.status !== "detected") return json(200, passengerCaseView(c));
+      return routeClaim(c, new Date().toISOString());
+    }
+
+    if (method === "POST" && (m = pathname.match(/^\/v1\/mock\/cases\/([^/]+)\/clarification$/))) {
+      let body;
+      try { body = JSON.parse(String(init?.body ?? "")); } catch { return json(400, { error: "invalid_json", message: "Request body must be valid JSON." }); }
+      const reply = typeof body?.reply === "string" ? body.reply.trim() : "";
+      if (reply === "" || reply.length > 500) return json(400, { error: "invalid_reply", message: "A reply of 1 to 500 characters is required." });
+      const c = findCase(decodeURIComponent(m[1]));
+      if (c === null) return notFoundTrip();
+      if (c.status !== "clarification_needed") return json(409, { error: "clarification_not_pending", message: "This case is not waiting for a reply." });
+      const now = new Date().toISOString();
+      return routeClaim({ ...c, status: "detected", responseType: "safe_status", clarificationQuestion: null, auditTimeline: [...c.auditTimeline,
+        { eventId: `EVENT-DEMO-${uuid()}`, eventType: "clarification_submitted", occurredAt: now, actorType: "passenger", note: "Passenger answered the clarification question." }] }, now);
     }
 
     return json(404, { error: "not_found", message: "This endpoint isn’t available in demo mode." });

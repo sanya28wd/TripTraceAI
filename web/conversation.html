@@ -40,7 +40,8 @@
           <form id="trip-form">
             <div class="field">
               <label for="trip-id" data-copy="tripId"></label>
-              <input class="input mono" id="trip-id" name="tripId" dir="ltr" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+              <input class="input mono" id="trip-id" name="tripId" dir="ltr" list="sample-trip-ids" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+              <datalist id="sample-trip-ids"></datalist>
             </div>
             <div class="conversation-actions">
               <button class="btn btn--primary" type="submit" data-copy="findTrip"></button>
@@ -69,7 +70,7 @@
           <form id="clarification" hidden>
             <div class="field">
               <label for="clarification-reply" data-copy="replyLabel"></label>
-              <textarea class="textarea" id="clarification-reply" name="reply" dir="auto" maxlength="499" aria-describedby="clarification-question" required></textarea>
+              <textarea class="textarea" id="clarification-reply" name="reply" dir="auto" maxlength="500" aria-describedby="clarification-question" required></textarea>
             </div>
             <button class="btn btn--primary" type="submit"><span data-copy="sendReply"></span></button>
             <p class="form-error" id="reply-error" role="alert"></p>

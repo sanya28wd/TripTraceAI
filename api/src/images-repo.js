@@ -115,6 +115,38 @@ const recordPrivacyBlock = (db, caseId, reason, now, decideReview) => {
 };
 
 /**
+ * Records an already approved object and its audit entries inside the caller's transaction.
+ * @param {DatabaseSync} db
+ * @param {{caseId: string, contentType: ImageContentType, object: import("./object-store").StoredObject, report: import("./redaction-client").RedactionReport}} approved
+ * @param {Date} now
+ * @returns {StoredImage}
+ */
+const recordRedactedImage = (db, { caseId, contentType, object, report }, now) => {
+  const current = getCase(db, caseId);
+  if (current === null) throw new CaseNotFoundError(caseId);
+  const uploadedAt = uploadTimestamp(now, current.updatedAt);
+  const imageId = newImageId();
+  const { sizeBytes, sha256, storageKey } = object;
+  db.prepare(`INSERT INTO images (image_id, case_id, content_type, size_bytes, sha256, storage_key, uploaded_at, redaction_status, redaction_report_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'passed', ?)`).run(
+    imageId, caseId, contentType, sizeBytes, sha256, storageKey, uploadedAt, JSON.stringify(report),
+  );
+  db.prepare("UPDATE cases SET privacy = 'passed', updated_at = ? WHERE case_id = ?").run(uploadedAt, caseId);
+  // Audit details include review versions and region counts only.
+  appendAuditEvent(db, {
+    caseId, eventType: "redaction_passed", occurredAt: uploadedAt, actorType: "system",
+    note: "Image passed the privacy check before storage.",
+    details: { imageId, policyVersion: report.policyVersion, detectors: report.detectors, regionCounts: report.regionCounts },
+  });
+  appendAuditEvent(db, {
+    caseId, eventType: "image_uploaded", occurredAt: uploadedAt, actorType: "system",
+    note: "Redacted staged item image stored.",
+    details: { imageId, contentType, sizeBytes, sha256 },
+  });
+  return { imageId, caseId, contentType, sizeBytes, sha256, uploadedAt, url: `/v1/images/${imageId}` };
+};
+
+/**
  * Redacts and stores an already-validated image for a case. Order is fixed: redact in memory,
  * then write the REDACTED bytes, then the image row and audit events in one transaction. The
  * original bytes are never written anywhere. If redaction fails, nothing is stored, the block is
@@ -141,33 +173,10 @@ const saveCaseImageTransaction = async (db, dataDir, { caseId, contentType, byte
     recordPrivacyBlock(db, caseId, "redaction_bad_response", now, decideReview);
     throw new PrivacyBlockedError("redaction_bad_response");
   }
-  const { report } = outcome;
-  const storedContentType = outcome.contentType;
-
   const stored = await putObject(dataDir, outcome.bytes);
-  const imageId = newImageId();
   try {
     return withTransaction(db, () => {
-      const current = getCase(db, caseId);
-      if (current === null) throw new CaseNotFoundError(caseId);
-      const uploadedAt = uploadTimestamp(now, current.updatedAt);
-      const image = { imageId, caseId, contentType: storedContentType, sizeBytes: stored.sizeBytes, sha256: stored.sha256, uploadedAt, url: `/v1/images/${imageId}` };
-      db.prepare(`INSERT INTO images (image_id, case_id, content_type, size_bytes, sha256, storage_key, uploaded_at, redaction_status, redaction_report_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'passed', ?)`).run(
-        imageId, caseId, storedContentType, stored.sizeBytes, stored.sha256, stored.storageKey, uploadedAt, JSON.stringify(report),
-      );
-      db.prepare("UPDATE cases SET privacy = 'passed', updated_at = ? WHERE case_id = ?").run(uploadedAt, caseId);
-      // Audit details: model versions and region counts only. No pixels, no file name, no boxes.
-      appendAuditEvent(db, {
-        caseId, eventType: "redaction_passed", occurredAt: uploadedAt, actorType: "system",
-        note: "Sensitive regions were redacted before storage.",
-        details: { imageId, policyVersion: report.policyVersion, detectors: report.detectors, regionCounts: report.regionCounts },
-      });
-      appendAuditEvent(db, {
-        caseId, eventType: "image_uploaded", occurredAt: uploadedAt, actorType: "system",
-        note: "Redacted staged item image stored.",
-        details: { imageId, contentType: storedContentType, sizeBytes: stored.sizeBytes, sha256: stored.sha256 },
-      });
+      const image = recordRedactedImage(db, { caseId, contentType: outcome.contentType, object: stored, report: outcome.report }, now);
       publish(image);
       return image;
     });
@@ -249,6 +258,7 @@ module.exports = {
   maxImageBytes,
   PrivacyBlockedError,
   readServableImage,
+  recordRedactedImage,
   saveCaseImage,
   saveCaseImageTransaction,
 };

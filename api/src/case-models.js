@@ -1,9 +1,10 @@
 "use strict";
 
-const { appendAuditEvent, getCase } = require("./cases-repo");
+const { appendAuditEvent, getCase, listAuditEvents } = require("./cases-repo");
+const { callClaimModel } = require("./llm-client");
 const { readServableImage } = require("./images-repo");
 const { sha256Hex } = require("./object-store");
-const { claimFieldNames, evidenceFieldNames, validateStrict } = require("./structured-schemas");
+const { claimExtractionFields, evidenceFieldNames, validateStrict } = require("./structured-schemas");
 
 /** @typedef {import("node:sqlite").DatabaseSync} DatabaseSync */
 /** @typedef {typeof import("./claim-parser").parseClaim} ParseClaim */
@@ -81,13 +82,22 @@ const createCaseModels = ({ db, dataDir, parseClaimService, describeEvidenceServ
    * @param {string} description
    */
   const parse = async (caseId, description) => {
-    if (getCase(db, caseId) === null) return /** @type {const} */ ({ status: "case_not_found" });
+    const current = getCase(db, caseId);
+    if (current === null) return /** @type {const} */ ({ status: "case_not_found" });
+    const events = current.status === "clarification_needed" ? listAuditEvents(db, caseId) : [];
+    const requestIndex = events.findLastIndex((event) => event.eventType === "clarification_requested");
+    const requested = events[requestIndex];
+    const previous = requested && events.slice(0, requestIndex).findLast((event) => event.eventType === "claim_parsed");
+    const followUp = previous && requested ? {
+      claim: previous.details.output,
+      field: requested.details?.field ?? "general",
+    } : null;
     const result = await runCaseModel(db, {
       caseId,
       input: { sha256: sha256Hex(Buffer.from(description, "utf8")), characterCount: description.length },
       audit: claimAudit,
-      fieldNames: claimFieldNames,
-      invoke: () => parseClaimService(description),
+      fieldNames: claimExtractionFields,
+      invoke: () => parseClaimService(description, callClaimModel, followUp),
       outputOf: (outcome) => outcome.claim,
     });
     if (result.status !== "ok") return result;

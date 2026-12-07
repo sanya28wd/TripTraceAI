@@ -50,8 +50,8 @@
       "passengerWording": "I think I left my wallet in the taxi."
     },
     "responseType": "clarification",
-    "safePassengerMessage": "We found a possible item matching your description. Please confirm one detail.",
-    "clarificationQuestion": "Can you confirm whether your item was dark coloured and approximately palm-sized?",
+    "safePassengerMessage": "Thanks for sending your report. One more detail would help us understand what you left behind.",
+    "clarificationQuestion": "What was the main colour of the item?",
     "manualReviewReason": null,
     "auditTimeline": [
       {

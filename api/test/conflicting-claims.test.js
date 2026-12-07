@@ -6,6 +6,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const { parseClaim } = require("../src/claim-parser");
+const { clarificationQuestion } = require("../src/matching-rules");
 
 const validClaim = (overrides = {}) => ({
   category: "bag",
@@ -14,6 +15,7 @@ const validClaim = (overrides = {}) => ({
   seatAreaHint: "unknown",
   language: "en",
   sensitive: false,
+  conflictField: null,
   confidenceBand: "low",
   ...overrides,
 });
@@ -27,11 +29,13 @@ const mockCall = (data) => async () => ({
 test("CC-01: contradictory colours produce clarification", async () => {
   const result = await parseClaim(
     "I lost a black bag. Actually, it was blue.",
-    mockCall(validClaim({ confidenceBand: "low" }))
+    mockCall(validClaim({ confidenceBand: "high", conflictField: "colour" }))
   );
 
   assert.equal(result.status, "ok");
   assert.equal(result.claim.confidenceBand, "low");
+  assert.equal(result.claim.colour, "unknown");
+  assert.match(clarificationQuestion(result.claim, null, "en"), /different colours/);
   assert.equal(result.routingHint, "clarification");
 });
 
@@ -60,6 +64,7 @@ test("CC-03: contradictory size descriptions produce clarification", async () =>
       validClaim({
         category: "bag",
         sizeHint: null,
+        conflictField: "sizeHint",
         confidenceBand: "low",
       })
     )
@@ -67,6 +72,7 @@ test("CC-03: contradictory size descriptions produce clarification", async () =>
 
   assert.equal(result.status, "ok");
   assert.equal(result.claim.confidenceBand, "low");
+  assert.match(clarificationQuestion(result.claim, null, "en"), /size in different ways/);
   assert.equal(result.routingHint, "clarification");
 });
 
@@ -76,6 +82,7 @@ test("CC-04: contradictory seat locations produce clarification", async () => {
     mockCall(
       validClaim({
         seatAreaHint: "unknown",
+        conflictField: "seatAreaHint",
         confidenceBand: "low",
       })
     )
@@ -83,6 +90,7 @@ test("CC-04: contradictory seat locations produce clarification", async () => {
 
   assert.equal(result.status, "ok");
   assert.equal(result.claim.seatAreaHint, "unknown");
+  assert.match(clarificationQuestion(result.claim, null, "en"), /different places/);
   assert.equal(result.routingHint, "clarification");
 });
 
@@ -92,6 +100,7 @@ test("CC-05: Arabic contradictory colours produce clarification", async () => {
     mockCall(
       validClaim({
         language: "en",
+        conflictField: "colour",
         confidenceBand: "low",
       })
     )
@@ -99,6 +108,7 @@ test("CC-05: Arabic contradictory colours produce clarification", async () => {
 
   assert.equal(result.status, "ok");
   assert.equal(result.claim.language, "ar");
+  assert.match(clarificationQuestion(result.claim, null, "ar"), /ألوانًا مختلفة.*؟$/);
   assert.equal(result.claim.confidenceBand, "low");
   assert.equal(result.routingHint, "clarification");
 });
@@ -205,6 +215,21 @@ test("CC-11: missing structured fields are rejected", async () => {
   });
 });
 
-test.todo(
-  "CC-12: parser independently downgrades contradictory original text even when the model returns high confidence"
-);
+test("CC-12: a short clarification uses the requested field and preserves the conversation language", async () => {
+  const previous = validClaim({ language: "ar", colour: "unknown", conflictField: "colour" });
+  const result = await parseClaim("blue", async (request) => {
+    assert.match(request.content[0].text, /"field":"colour"/);
+    assert.match(request.content[1].text, /<passenger_text>\nblue\n<\/passenger_text>/);
+    return mockCall(validClaim({ colour: "blue", confidenceBand: "high" }))();
+  }, { claim: previous, field: "colour" });
+
+  assert.equal(result.claim.language, "ar");
+  assert.equal(result.claim.colour, "blue");
+  assert.equal(result.claim.conflictField, null);
+  assert.equal(result.routingHint, "continue");
+});
+
+test("CC-13: the parser rejects a non-enum conflict field", async () => {
+  const result = await parseClaim("A black or blue bag", mockCall(validClaim({ conflictField: "detectedColour" })));
+  assert.deepEqual(result, { status: "failed", reason: "llm_bad_response" });
+});
