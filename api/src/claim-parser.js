@@ -17,7 +17,7 @@ const { categoryGuide, colours, resolveLanguage, resolveSensitive, routingHint }
  * @property {"category"|"colour"|"seatAreaHint"|"sizeHint"|null} conflictField
  */
 
-const promptVersion = "claim-parse-2026-12-07.1";
+const promptVersion = "claim-parse-2026-12-07.2";
 const maxClaimChars = 1000;
 const toolName = "record_claim";
 
@@ -48,9 +48,9 @@ ${Object.entries(categoryGuide).map(([id, hint]) => `  - ${id}: ${hint}`).join("
 - sizeHint:
   - "small", "medium", or "large" when supported by an explicit size description or dimensions
   - null when size is omitted, contradictory, or unclear
-- seatAreaHint: left_seat, right_seat, middle_seat, floor, seatback_pocket, or "unknown" if not stated or contradictory.
+- seatAreaHint: left_seat, right_seat, middle_seat, floor, seatback_pocket, or "unknown" if not stated or contradictory. "back seat", "rear seat", or "in the back" without a side is "unknown". Use seatback_pocket only when the passenger mentions a pocket or the back of a seat in front.
 - language: "ar" if the passenger wrote mainly Arabic; otherwise "en".
-- sensitive: true if the item could hold personal data or is a phone, wallet, passport/ID, card, medication, document, or jewellery/valuable; otherwise false.
+- sensitive: true only if the item itself is a phone, wallet, card, passport/ID, medication, document, or jewellery/valuable, or the passenger says the item contains one of these. A bag, backpack, clothing, umbrella, keys, or charger on its own is not sensitive just because it could hold something.
 - conflictField: "category", "colour", "seatAreaHint", "sizeHint", or null if there is no conflicting detail to confirm.
 - confidenceBand:
   - low: the item is vague or missing, alternatives are listed, or details conflict or are explicitly uncertain

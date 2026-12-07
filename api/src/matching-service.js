@@ -117,6 +117,7 @@ const matchView = (db, claimCaseId, details, driverAlert, duplicate) => ({
   status: getCase(db, claimCaseId).status,
   ...details,
   driverAlert,
+  driverCheckPending: details?.action === "alert_driver" && Boolean(openAlert(db, details.evidenceCaseId)),
   duplicate,
 });
 
@@ -320,10 +321,12 @@ const recheckClaims = (db, itemCaseId, now = new Date()) => {
 const passengerMessages = {
   en: {
     manual_review: "We know losing something can be stressful. An operations specialist is reviewing your report. You don’t need to send anything else right now.",
+    driver_check: "We’ve asked the driver to check for an item. Keep this case reference for updates.",
     received: "Thanks for describing what you left behind. We’ve recorded your report.",
   },
   ar: {
     manual_review: "ندرك أن فقدان غرض قد يكون مزعجًا. يراجع أحد مختصّي العمليات بلاغك. لا يلزمك إرسال أي معلومات إضافية الآن.",
+    driver_check: "طلبنا من السائق التحقق من وجود غرض. احتفظ بالرقم المرجعي لمتابعة البلاغ.",
     received: "شكرًا لوصف الغرض الذي تركته. سجّلنا بلاغك.",
   },
 };
@@ -331,12 +334,15 @@ const passengerMessages = {
 const passengerResult = (result) => {
   const language = result.language === "ar" ? "ar" : "en";
   const needsReply = result.status === "clarification_needed";
+  const driverCheckPending = result.status === "claim_submitted" && result.driverCheckPending === true;
+  const messageKey = result.status === "manual_review" ? "manual_review" : driverCheckPending ? "driver_check" : "received";
   return {
     caseId: result.caseId,
     status: result.status,
     language,
+    driverCheckPending,
     clarificationQuestion: needsReply ? renderClarification(result.followUp, language) : null,
-    safePassengerMessage: needsReply ? null : passengerMessages[language][result.status === "manual_review" ? "manual_review" : "received"],
+    safePassengerMessage: needsReply ? null : passengerMessages[language][messageKey],
   };
 };
 

@@ -1,6 +1,7 @@
 "use strict";
 
 const { listAuditEvents } = require("./cases-repo");
+const { getCaseEvidence } = require("./evidence-repo");
 const { listCaseImages } = require("./images-repo");
 
 /** @param {import("node:sqlite").DatabaseSync} db */
@@ -23,7 +24,12 @@ const listEvidenceResults = (db) => db.prepare(`
   const evidence = description?.details?.output;
   const simulatedRow = image && db.prepare("SELECT result_json FROM detection_results WHERE case_id = ? AND image_id = ?").get(caseId, image.imageId);
   const simulated = simulatedRow ? JSON.parse(String(simulatedRow.result_json)) : null;
-  const detection = evidence
+  // A trained-detector result (TRIPTRACE_MODEL_DETECTION=1) keeps its items, confidence bands and
+  // approved crop; only the two-fixture simulation is shown as "simulated".
+  const modelResult = simulated !== null && simulated !== undefined && simulated.providerVersion !== "simulation-v1";
+  const detection = modelResult
+    ? getCaseEvidence(db, caseId)?.detection ?? { status: "not_run", items: [] }
+    : evidence
     ? { status: evidence.noItem ? "no_item" : "item", modelVersion: description.details.model, items: evidence.noItem ? [] : [{ ...evidence, crop: null }] }
     : simulated
       ? { status: simulated.kind === "no_item" ? "no_item" : "simulated", modelVersion: simulated.providerVersion, category: simulated.item?.category, items: [] }

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import cast
 
 import torch
-from rfdetr import RFDETRSmall
+from rfdetr import RFDETRMedium, RFDETRSmall
 from rfdetr.config import TrainConfig
 
 from training_dataset import create_training_layout, digest, verify_dataset
@@ -87,9 +87,12 @@ def require_cuda() -> None:
     torch.cuda.synchronize()
 
 
-def train_model(weights: Path, resolution: int, configuration: TrainConfig, checkpoint: Path | None) -> None:
+MODELS = {"small": RFDETRSmall, "medium": RFDETRMedium}
+
+
+def train_model(weights: Path, resolution: int, configuration: TrainConfig, checkpoint: Path | None, model_size: str = "small") -> None:
     """Run RF-DETR with the validated configuration and an explicit checkpoint reference."""
-    model: RFDETRSmall = RFDETRSmall(resolution=resolution, device="cuda", pretrain_weights=str(weights))
+    model = MODELS[model_size](resolution=resolution, device="cuda", pretrain_weights=str(weights))
     model.train(**configuration.model_dump(exclude={"resume"}), resume=str(checkpoint) if checkpoint is not None else None)
 
 
@@ -97,7 +100,8 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path, help="New output directory on persistent storage")
-    parser.add_argument("--weights", required=True, type=Path, help="Local official RF-DETR Small pretrained checkpoint")
+    parser.add_argument("--weights", required=True, type=Path, help="Local official RF-DETR pretrained checkpoint for --model")
+    parser.add_argument("--model", choices=sorted(MODELS), default="small", help="RF-DETR size (default small)")
     parser.add_argument("--config", required=True, type=Path, help="Explicit JSON training configuration")
     return parser.parse_args()
 
@@ -109,7 +113,7 @@ def main() -> None:
     config_path: Path = args.config.resolve(strict=True)
     resolution, configuration = load_configuration(config_path, output)
     hashes: dict[str, str] = verify_dataset(dataset)
-    print(f"Verified 543 training and 105 validation images: {dataset}", flush=True)
+    print(f"Verified {len(json.loads((dataset / 'train.json').read_text()))} training and 105 validation images: {dataset}", flush=True)
     if output.exists():
         raise FileExistsError(f"Output already exists: {output}; choose a new directory")
     if output == dataset or dataset in output.parents or output in dataset.parents:
@@ -128,7 +132,7 @@ def main() -> None:
         "python": platform.python_version(),
         "rfdetr": version("rfdetr"), "torch": torch.__version__, "cuda_runtime": torch.version.cuda,
         "gpu": torch.cuda.get_device_name(0), "dataset_sha256": hashes,
-        "dataset": str(dataset), "weights": str(weights), "resolution": resolution,
+        "dataset": str(dataset), "weights": str(weights), "model": args.model, "resolution": resolution,
         "requested_config_sha256": digest(config_path),
         "trainer_sha256": digest(Path(__file__)),
         "dataset_tools_sha256": digest(Path(__file__).with_name("training_dataset.py")),
@@ -137,7 +141,7 @@ def main() -> None:
     (output / "run-metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
     (output / "requested-config.json").write_text(config_path.read_text())
     create_training_layout(dataset, output)
-    train_model(weights, resolution, configuration, None)
+    train_model(weights, resolution, configuration, None, args.model)
 
 
 if __name__ == "__main__":

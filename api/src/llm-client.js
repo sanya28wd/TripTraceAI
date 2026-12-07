@@ -7,20 +7,22 @@ const { callOllama } = require("./ollama-llm-client");
 /** @typedef {{status: "ok", data: unknown, model: string} | {status: "failed", reason: string}} StructuredResult */
 /** @typedef {(request: StructuredRequest) => Promise<StructuredResult>} CallStructured */
 
-/** @param {string} provider @param {StructuredRequest} request @returns {Promise<StructuredResult>} */
-const callProvider = async (provider, request) => {
+const sharedOpenAIModel = () => process.env.OPENAI_MODEL || "gpt-4.1-mini";
+
+/** @param {string} provider @param {StructuredRequest} request @param {string} openAIModel @returns {Promise<StructuredResult>} */
+const callProvider = async (provider, request, openAIModel) => {
   switch (provider) {
     case "ollama": return callOllama(request);
     // Keep the optional OpenAI SDK out of the server's startup path when Ollama is selected.
-    case "openai": return require("./openai-llm-client").callOpenAI(request);
+    case "openai": return require("./openai-llm-client").callOpenAI(request, openAIModel);
     default: return { status: "failed", reason: "llm_not_configured" };
   }
 };
 
 /** @type {CallStructured} */
-const callClaimModel = (request) => callProvider(process.env.CLAIM_LLM_PROVIDER || process.env.LLM_PROVIDER || "ollama", request);
+const callClaimModel = (request) => callProvider(process.env.CLAIM_LLM_PROVIDER || process.env.LLM_PROVIDER || "ollama", request, process.env.CLAIM_OPENAI_MODEL || sharedOpenAIModel());
 
 /** @type {CallStructured} */
-const callEvidenceModel = (request) => callProvider(process.env.EVIDENCE_LLM_PROVIDER || process.env.LLM_PROVIDER || "ollama", request);
+const callEvidenceModel = (request) => callProvider(process.env.EVIDENCE_LLM_PROVIDER || process.env.LLM_PROVIDER || "ollama", request, sharedOpenAIModel());
 
 module.exports = { callClaimModel, callEvidenceModel };

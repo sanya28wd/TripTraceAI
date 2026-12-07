@@ -122,7 +122,7 @@ const decide = ({ claim, candidates, privacyBlocked, clarificationsAsked }) => {
   if (privacyBlocked) return manual("privacy_blocked");
   if (resolveSensitive(claim) || (best !== null && resolveSensitive(best.evidence))) return manual("sensitive_item");
   if (Object.hasOwn(conflictQuestions, claim.conflictField)) return clarify("passenger_conflict");
-  if (claim.confidenceBand === "low") return clarify("unclear_claim");
+  if (claim.confidenceBand === "low" || claim.category === "other_unclassified") return clarify("unclear_claim");
   if (missingField(claim)) return clarify("missing_detail");
   if (best === null) return manual("claim_without_detection");
   if (best.conflictingFields.some((field) => field === "category" || field === "colour")) return manual("conflicting_details");

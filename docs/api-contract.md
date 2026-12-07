@@ -294,3 +294,62 @@ manual-review route and creates no image or alert.
 response shape and acknowledgement/action semantics under `/v1/driver/alerts`.
 Only the approved synthetic item crop is shown. The persistent demo uses the
 server's existing demo driver and vehicle.
+
+## Opt-in model detection
+
+Set `TRIPTRACE_MODEL_DETECTION=1` and start the `model` Compose profile to run the
+trained detector (`detector-service/`, RF-DETR Small, run F) on detection-case
+uploads instead of the two-fixture simulation. It accepts any JPEG or PNG and uses
+the same upload endpoint, replay, `409 detection_conflict` and persistent driver
+inbox as the simulation. The detector receives only the redacted bytes.
+
+The most confident detection decides the route:
+
+| Detector result | Case status | Driver alert | Audit event |
+| --- | --- | --- | --- |
+| High-confidence item, not a sensitive category | `driver_alerted` | Yes, with a redacted crop served at `/v1/images/CROP-…` | `driver_alerted` |
+| Sensitive category (phone, wallet) | `manual_review` | No | `manual_review_requested`, reason `sensitive_item_detected` |
+| Medium or low confidence | `manual_review` | No | `manual_review_requested`, reason `low_confidence_detection` |
+| Nothing at or above the reporting floor | `closed` | No | `detection_no_item` |
+
+The detector does not report colour, so alerts carry `colour: "unknown"`. If the
+detector is unavailable or answers badly, the upload returns
+`503 detection_unavailable`, nothing is stored, and the same upload can be retried.
+Crops are served only while their source image is servable. Bands, thresholds and
+test results are in `detector-service/model-card.json`.
+
+## Evidence for the Results screen
+
+Operations views, like the timeline: passenger screens must not use them. Records
+follow [the evidence contract](phase-4-evidence-contract.md).
+
+- `GET /v1/evidence?limit=50`: `{ "records": [...] }`, one per recent detection
+  case with a detection result or a privacy block, newest first (limit 1–200).
+- `GET /v1/cases/{caseId}/evidence`: that case's record, or `404 evidence_not_found`
+  while it has neither.
+
+Raw scores and bounding boxes are not returned. The only image URL is the redacted
+crop of an alerted item.
+
+## Ride demo
+
+Needs `TRIPTRACE_MODEL_DETECTION=1`; otherwise every `/v1/rides` endpoint returns
+`503 ride_demo_unavailable`. The flow and routing rules are described in [ride-demo.md](ride-demo.md).
+
+- `POST /v1/rides`: `201` with `{ tripId, createdAt, driverId, vehicleId }`.
+- `POST /v1/rides/{tripId}/photos/before`, then `.../photos/after`: a raw JPEG or PNG body
+  of up to 5 MB. Returns `201` with the ride view, plus `openedCaseId`, which is set when the
+  after photo showed a left-behind item. Errors:
+  - `409 before_photo_missing` or `409 photo_already_taken`
+  - `422` or `503 privacy_check_failed`
+  - `503 detection_unavailable`
+
+  In every error case nothing is stored, and the photo can be taken again.
+- `GET /v1/rides/{tripId}/photos/{before|after}`: the redacted photo.
+- `POST /v1/rides/claims` with `{ tripId, category, description }`. Returns
+  `{ tripId, caseId, outcome: "driver_alerted" | "manual_review", passengerMessage }`.
+  Errors: `409 ride_not_finished`, `409 claim_already_submitted`, `404 trip_not_found`.
+- `GET /v1/rides/{tripId}`: the ride view (operations only). It holds the photos, each with
+  its redaction region counts and detected items (`category`, `confidenceBand`,
+  `seatAreaHint`, `boundingBox`, `alreadyThere`), and the claim, case, audit timeline and
+  alert. Raw scores are not included.

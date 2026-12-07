@@ -10,7 +10,7 @@
  * @property {{language: Language, category: string, colour: string, sensitive: boolean, confidenceBand: "high" | "medium" | "low"}} claim
  * @property {"clarification" | "manual_review" | "continue"} routingHint
  */
-/** @typedef {{status: string, language: Language, clarificationQuestion: string|null, safePassengerMessage: string|null}} PassengerMatch */
+/** @typedef {{status: string, language: Language, clarificationQuestion: string|null, safePassengerMessage: string|null, driverCheckPending: boolean}} PassengerMatch */
 
 const copy = {
   en: {
@@ -25,6 +25,8 @@ const copy = {
     tripId: "Trip ID",
     findTrip: "Continue",
     createTrip: "Create a demo trip",
+    demoReport: "Create a demo report",
+    sampleClaim: "I left a black backpack on the left seat.",
     tripNotFound: "We couldn’t find that Trip ID. Check it and try again.",
     tripError: "We couldn’t open the trip. Please try again.",
     claimHeading: "Describe your item",
@@ -54,6 +56,8 @@ const copy = {
     tripId: "معرّف الرحلة",
     findTrip: "متابعة",
     createTrip: "إنشاء رحلة تجريبية",
+    demoReport: "إنشاء بلاغ تجريبي",
+    sampleClaim: "نسيت حقيبة ظهر سوداء على المقعد الأيسر.",
     tripNotFound: "لم نعثر على معرّف الرحلة. تحقّق منه وحاول مرة أخرى.",
     tripError: "تعذّر فتح الرحلة. يرجى المحاولة مرة أخرى.",
     claimHeading: "صِف غرضك",
@@ -79,6 +83,7 @@ const copy = {
 const tripForm = /** @type {HTMLFormElement} */ (document.querySelector("#trip-form"));
 const tripInput = /** @type {HTMLInputElement} */ (document.querySelector("#trip-id"));
 const demoTrip = /** @type {HTMLButtonElement} */ (document.querySelector("#demo-trip"));
+const demoReport = /** @type {HTMLButtonElement} */ (document.querySelector("#demo-report"));
 const claimForm = /** @type {HTMLFormElement} */ (document.querySelector("#claim-form"));
 const claimStep = /** @type {HTMLElement} */ (document.querySelector("#claim-step"));
 const descriptionInput = /** @type {HTMLTextAreaElement} */ (document.querySelector("#description"));
@@ -89,7 +94,7 @@ const thread = /** @type {HTMLOListElement} */ (document.querySelector("#convers
 const caseReference = /** @type {HTMLElement} */ (document.querySelector("#case-reference"));
 const languageControl = /** @type {HTMLSelectElement} */ (document.querySelector("#language"));
 const controls = [
-  tripInput, demoTrip, descriptionInput, replyInput,
+  tripInput, demoTrip, demoReport, descriptionInput, replyInput,
   ...document.querySelectorAll("button[type='submit']"),
 ];
 
@@ -177,17 +182,19 @@ const loadSampleTripIds = async () => {
   document.querySelector("#sample-trip-ids")?.replaceChildren(...tripIds.map((tripId) => new Option(tripId, tripId)));
 };
 
-/** @param {Promise<unknown>} tripRequest @returns {Promise<void>} */
+/** @param {Promise<unknown>} tripRequest @returns {Promise<boolean>} true when the trip opened */
 const selectTrip = async (tripRequest) => {
   setBusy(true);
   setError("#trip-error", null);
   try {
     const trip = /** @type {Trip} */ (await tripRequest);
     openTrip(trip);
+    return true;
   } catch (error) {
     console.warn("Passenger trip request failed", { error });
     setError("#trip-error", httpStatus(error) === 404 ? "tripNotFound" : "tripError");
     if (conversation !== null) tripInput.value = conversation.tripId;
+    return false;
   } finally {
     setBusy(false);
   }
@@ -300,6 +307,12 @@ tripForm.addEventListener("submit", (event) => {
 });
 demoTrip.addEventListener("click", () => {
   void selectTrip(requestJson("/v1/trips", { method: "POST" }));
+});
+// One click: a new demo trip plus a clear, non-sensitive sample report, so the case is recorded without manual review.
+demoReport.addEventListener("click", async () => {
+  if (!(await selectTrip(requestJson("/v1/trips", { method: "POST" })))) return;
+  descriptionInput.value = copy[language].sampleClaim;
+  claimForm.requestSubmit();
 });
 wireMessageForm(claimForm, descriptionInput, "#claim-error", "sendClaim");
 wireMessageForm(replyForm, replyInput, "#reply-error", "sendReply");

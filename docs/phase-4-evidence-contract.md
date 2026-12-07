@@ -1,8 +1,8 @@
-# Phase 4 Evidence Contract (proposed)
+# Phase 4 Evidence Contract
 
-**Status:** Proposed by Student A for Student C to confirm or change. The Results screen (`/results/`) is built against this shape and currently reads sample records from `web/js/evidence-fixtures.js`.
+**Status:** Implemented for detection cases. The API serves these records at `GET /v1/evidence` and `GET /v1/cases/{caseId}/evidence` (see the [API contract](api-contract.md#evidence-for-the-results-screen)). The Results screen (`/results/`) reads them and falls back to the sample records in `web/js/evidence-fixtures.js`, keeping its "Sample data" chip, when the API is unreachable or has no detection results.
 
-One record per uploaded image.
+One record per detection case: its detection upload, or its latest privacy block. Detector items carry `colour: "unknown"`; only an alerted item has a crop. Only a **high**-confidence, non-sensitive item reads as "Item found": medium and low both read as "Possible item — not confident", because medium detections are right less than half the time (see `detector-service/README.md`).
 
 ```json
 {

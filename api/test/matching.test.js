@@ -57,6 +57,8 @@ test("strong match alerts the driver, then matches once secured; ownership is ne
   assert.equal(result.action, "alert_driver");
   assert.equal(result.score, 1);
   assert.equal(result.driverAlert, "created");
+  assert.equal(service.passengerResult(result).driverCheckPending, true);
+  assert.equal(service.passengerResult(service.runMatch(db, claimId)).driverCheckPending, true);
   assert.equal(status(itemId), "driver_alerted");
   assert.equal(status(claimId), "claim_submitted");
   act("secure");
@@ -91,6 +93,18 @@ test("uncertain claim asks a question, accepts an answer, and stops after two qu
   const escalated = service.runMatch(db, claimId);
   assert.equal(escalated.reason, "clarification_limit");
   assert.match(service.passengerResult(escalated).safePassengerMessage, /operations specialist.*don’t need to send anything else/);
+  assert.equal(status(claimId), "manual_review");
+});
+
+test("a vague report on an empty trip asks what was lost before routing to review", (t) => {
+  const { db, addClaim, parse, status } = setup(t);
+  const claimId = addClaim({ category: "other_unclassified", colour: "unknown", confidenceBand: "low" });
+  const first = service.passengerResult(service.runMatch(db, claimId));
+  assert.equal(first.status, "clarification_needed");
+  assert.equal(first.clarificationQuestion, "What kind of item did you lose?");
+  assert.equal(first.driverCheckPending, false);
+  parse(claimId, { category: "bag", colour: "black" });
+  assert.equal(service.runMatch(db, claimId).reason, "claim_without_detection");
   assert.equal(status(claimId), "manual_review");
 });
 
@@ -220,7 +234,7 @@ test("HTTP: routes, validation and the passenger-safe block", async (t) => {
   assert.equal(matched.code, 200);
   const safe = await call(`/v1/cases/${claimId}/passenger-match`, {});
   assert.deepEqual(safe.body, matched.body.passenger);
-  assert.deepEqual(Object.keys(safe.body), ["caseId", "status", "language", "clarificationQuestion", "safePassengerMessage"]);
+  assert.deepEqual(Object.keys(safe.body), ["caseId", "status", "language", "driverCheckPending", "clarificationQuestion", "safePassengerMessage"]);
   assert.equal(safe.body.status, "manual_review");
   assert.equal(safe.body.clarificationQuestion, null);
   assert.equal((await call("/v1/reviews")).body.reviews[0].manualReviewReason, "conflicting_details");
@@ -237,7 +251,7 @@ test("passenger projection regenerates fixed questions and discards arbitrary in
     score: 0.9, best: { category: "bag", colour: "green" }, imageId: "IMAGE-detected",
   });
   assert.deepEqual(result, {
-    caseId: "CASE-claim", status: "clarification_needed", language: "en",
+    caseId: "CASE-claim", status: "clarification_needed", language: "en", driverCheckPending: false,
     clarificationQuestion: "Where in the vehicle did you leave it?", safePassengerMessage: null,
   });
 });
