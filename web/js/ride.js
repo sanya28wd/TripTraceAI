@@ -109,14 +109,15 @@
     stage(`<p class="eyebrow">Step 1</p><h2>${escape(scenario.title)}</h2><p class="muted">${escape(scenario.story)}</p>
       <button class="btn btn--primary" id="go"><span class="btn-label">Start the ride</span>${icon("arrow-right", "icon--move")}</button>`);
     $("#go").addEventListener("click", async (event) => {
-      busy(event.currentTarget, true);
+      const button = /** @type {HTMLButtonElement} */ (event.currentTarget);
+      busy(button, true);
       try {
         ride = await api("/v1/rides", { method: "POST" });
         ride = await api(`/v1/rides/${encodeURIComponent(ride.tripId)}`);
         addLog("Ride started", `Trip ID ${ride.tripId} issued to the passenger.`, "ok", "car");
         renderTrip();
         showPhotoStep("before");
-      } catch (error) { fail(event.currentTarget, error); }
+      } catch (error) { fail(button, error); }
     });
   };
 
@@ -140,7 +141,8 @@
       <details class="own"><summary>Use your own photo instead</summary><input type="file" id="own-photo" accept="image/jpeg,image/png"><p class="hint">JPEG or PNG, up to 5 MB. Use the same camera position for both photos.</p></details>
       <button class="btn btn--primary" id="go"><span class="btn-label">Take the ${phase}-ride photo</span>${icon("scan")}</button>`);
     $("#go").addEventListener("click", async (event) => {
-      busy(event.currentTarget, true);
+      const button = /** @type {HTMLButtonElement} */ (event.currentTarget);
+      busy(button, true);
       try {
         const blob = await photoBlob(phase);
         const result = await api(`/v1/rides/${encodeURIComponent(ride.tripId)}/photos/${phase}`, { method: "POST", headers: { "Content-Type": blob.type || "image/jpeg" }, body: blob });
@@ -158,7 +160,7 @@
           logComparison(photo);
           showReport();
         }
-      } catch (error) { fail(event.currentTarget, error); }
+      } catch (error) { fail(button, error); }
     });
   };
 
