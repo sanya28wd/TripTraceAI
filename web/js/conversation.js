@@ -10,7 +10,7 @@
  * @property {{language: Language, category: string, colour: string, sensitive: boolean, confidenceBand: "high" | "medium" | "low"}} claim
  * @property {"clarification" | "manual_review" | "continue"} routingHint
  */
-/** @typedef {{status: string, clarificationQuestion: string|null}} PassengerMatch */
+/** @typedef {{status: string, driverCheckPending: boolean, clarificationQuestion: string|null}} PassengerMatch */
 
 const copy = {
   en: {
@@ -40,6 +40,7 @@ const copy = {
     askItem: "What kind of item did you leave behind?",
     askColour: "What colour was the item, if you remember?",
     askDetail: "Can you clarify the type or colour of the item?",
+    driverCheck: "We’ve asked the driver to check for an item. Keep this case reference for updates.",
     received: "Your description has been recorded. This report does not confirm a match, ownership, or return.",
     review: "A person needs to review this report. Keep the case reference. This report does not confirm a match, ownership, or return.",
     requestError: "We couldn’t process this message. Your text is still here. Please try again.",
@@ -73,6 +74,7 @@ const copy = {
     askItem: "ما نوع الغرض الذي تركته؟",
     askColour: "ما لون الغرض، إن كنت تتذكّره؟",
     askDetail: "هل يمكنك توضيح نوع الغرض أو لونه؟",
+    driverCheck: "طلبنا من السائق التحقق من وجود غرض. احتفظ بالرقم المرجعي لمتابعة البلاغ.",
     received: "تم تسجيل وصفك. لا يؤكّد هذا البلاغ العثور على غرض مطابق أو ملكيته أو إعادته.",
     review: "يحتاج هذا البلاغ إلى مراجعة بشرية. احتفظ بالرقم المرجعي. لا يؤكّد هذا البلاغ العثور على غرض مطابق أو ملكيته أو إعادته.",
     requestError: "تعذّرت معالجة رسالتك. لا يزال النص موجودًا. يرجى المحاولة مرة أخرى.",
@@ -217,7 +219,7 @@ const showTurn = (text, result, match, followUp) => {
   if (!followUp && !languageChosen) renderLanguage(result.claim.language);
 
   const replyNeeded = match.status === "clarification_needed";
-  const nextMessage = match.status === "manual_review" ? "review" : "received";
+  const nextMessage = match.status === "manual_review" ? "review" : match.driverCheckPending ? "driverCheck" : "received";
   const passengerTurn = appendTurn("passenger");
   passengerTurn.dir = "auto";
   if (!followUp) passengerTurn.lang = result.claim.language;

@@ -117,6 +117,7 @@ const matchView = (db, claimCaseId, details, driverAlert, duplicate) => ({
   status: getCase(db, claimCaseId).status,
   ...details,
   driverAlert,
+  driverCheckPending: details?.action === "alert_driver" && Boolean(openAlert(db, details.evidenceCaseId)),
   duplicate,
 });
 
@@ -316,6 +317,7 @@ const recheckClaims = (db, itemCaseId, now = new Date()) => {
 const passengerResult = (result) => ({
   caseId: result.caseId,
   status: result.status,
+  driverCheckPending: result.status === "claim_submitted" && result.driverCheckPending === true,
   clarificationQuestion: result.status === "clarification_needed" ? result.clarificationQuestion : null,
 });
 

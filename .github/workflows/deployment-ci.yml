@@ -27,6 +27,7 @@ jobs:
       - run: npm run typecheck:web
       - run: npm run lint:web
       - run: npm --prefix api run test:claims
+      - run: node --test api/test/matching.test.js
       - run: docker compose config --quiet
       - run: docker build -t triptrace-ci-api api
       - run: docker build -t triptrace-ci-web web
